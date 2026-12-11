@@ -1,13 +1,15 @@
 'use client';
 
-import type { Site } from '@enviro/shared';
+import { dateKey, FORM_KIND_LABELS, type Paginated, type Site, type SubmissionSummary } from '@enviro/shared';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { ScorePill } from '@/components/forms/ScorePill';
 import { SiteForm } from '@/components/SiteForm';
 import { Alert, PageHeader, Spinner } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { dayLabel } from '@/lib/dates';
 
 export default function SitePage() {
   const { id } = useParams<{ id: string }>();
@@ -43,7 +45,44 @@ export default function SitePage() {
           ))}
         </div>
       )}
+      <RecentResults siteId={site.id} />
       <SiteForm key={site.updatedAt} site={site} readOnly={!(user?.role === 'OWNER' || user?.role === 'ADMIN')} onSaved={setSite} />
     </>
+  );
+}
+
+function RecentResults({ siteId }: { siteId: string }) {
+  const [rows, setRows] = useState<SubmissionSummary[] | null>(null);
+  useEffect(() => {
+    api<Paginated<SubmissionSummary>>(`/submissions?siteId=${siteId}&pageSize=5`)
+      .then((r) => setRows(r.items))
+      .catch(() => setRows([]));
+  }, [siteId]);
+  if (!rows?.length) return null;
+  return (
+    <section className="card mb-6 p-5">
+      <div className="mb-2 flex items-center justify-between">
+        <h2 className="font-semibold">Latest checklists and inspections</h2>
+        <Link href={`/results?siteId=${siteId}`} className="text-sm font-semibold text-brand-700 hover:underline">
+          See all
+        </Link>
+      </div>
+      <ul className="divide-y divide-neutral-100">
+        {rows.map((r) => (
+          <li key={r.id}>
+            <Link href={`/results/${r.id}`} className="flex items-center justify-between gap-3 py-2 text-sm hover:bg-neutral-50">
+              <span>
+                <span className="font-medium">{r.templateName}</span>
+                <span className="text-neutral-500">
+                  {' '}
+                  · {FORM_KIND_LABELS[r.kind]} · {r.by.name} · {dayLabel(dateKey(new Date(r.submittedAt!)))}
+                </span>
+              </span>
+              {r.scorePercent != null && <ScorePill percent={r.scorePercent} passMark={r.kind === 'INSPECTION' ? r.passMark : 100} />}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

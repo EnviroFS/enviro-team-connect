@@ -2,6 +2,7 @@
 
 import { addDays, formatHours, type ClockStatus, type Position, type Shift } from '@enviro/shared';
 import { useCallback, useEffect, useState } from 'react';
+import { MyFormsCard } from '@/components/forms/MyFormsCard';
 import { StaffShell } from '@/components/StaffShell';
 import { Alert, Spinner } from '@/components/ui';
 import { api, ApiError, errorMessage } from '@/lib/api';
@@ -211,6 +212,8 @@ function Clock() {
           <p className="mt-4 text-xs text-neutral-500">Your location is checked only when you clock on and off, to confirm you’re at the site.</p>
         </section>
       )}
+
+      <MyFormsCard refresh={entry?.id ?? null} />
 
       {open && open.length > 0 && (
         <section className="card p-5">
