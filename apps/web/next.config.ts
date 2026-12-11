@@ -1,9 +1,12 @@
+import path from 'node:path';
 import type { NextConfig } from 'next';
 
 const apiUrl = process.env.API_URL ?? 'http://localhost:4000';
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  // The app lives in a monorepo; trace files from the repository root so shared code is included.
+  outputFileTracingRoot: path.join(__dirname, '../../'),
   poweredByHeader: false,
   transpilePackages: ['@enviro/shared'],
   // The browser talks to /api on the same address; Next passes it to the API server.
