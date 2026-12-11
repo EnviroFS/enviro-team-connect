@@ -16,7 +16,7 @@ export async function bootApp(): Promise<{ app: INestApplication; prisma: Prisma
 }
 
 export async function resetDb(prisma: PrismaClient): Promise<void> {
-  await prisma.$executeRawUnsafe('TRUNCATE "AuditLog", "OneTimeToken", "Session", "ContractGroupMember", "ContractGroupSite", "ContractGroup", "Site", "CustomFieldDefinition", "XeroConnection", "XeroOAuthState", "User" CASCADE');
+  await prisma.$executeRawUnsafe('TRUNCATE "TimeBreak", "TimeEntry", "Shift", "PublicHoliday", "Setting", "AuditLog", "OneTimeToken", "Session", "ContractGroupMember", "ContractGroupSite", "ContractGroup", "Site", "CustomFieldDefinition", "XeroConnection", "XeroOAuthState", "User" CASCADE');
 }
 
 let cachedHash: string | undefined;

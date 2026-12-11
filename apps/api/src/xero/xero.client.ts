@@ -229,4 +229,40 @@ export class XeroClient {
     }
     return all;
   }
+
+  /** A read from Xero Payroll AU, e.g. "PayItems". */
+  async payrollGet<T>(path: string): Promise<T> {
+    const { token, tenantId } = await this.accessToken();
+    return this.request<T>(`${loadConfig().XERO_API_URL}/payroll.xro/1.0/${path}`, token, tenantId);
+  }
+
+  /**
+   * A write to Xero Payroll AU. Returns Xero's answer rather than throwing on a refusal,
+   * so one person's problem doesn't stop everyone else's hours being sent.
+   */
+  async payrollPost(path: string, body: unknown): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> {
+    const { token, tenantId } = await this.accessToken();
+    let res: Response;
+    try {
+      res = await fetch(`${loadConfig().XERO_API_URL}/payroll.xro/1.0/${path}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'Content-Type': 'application/json', 'xero-tenant-id': tenantId },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      throw new BadGatewayException("Couldn't reach Xero. Please try again in a minute.");
+    }
+    if (res.status === 429) throw new ServiceUnavailableException('Xero is busy. Please wait a minute and try again.');
+    if (res.status === 401 || res.status === 403) {
+      throw new BadGatewayException("Xero didn't allow that. Check the app has Payroll timesheet access, or connect to Xero again.");
+    }
+    const text = await res.text();
+    let data: Record<string, unknown> | null = null;
+    try {
+      data = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+    } catch {
+      data = null;
+    }
+    return { ok: res.ok, status: res.status, data };
+  }
 }

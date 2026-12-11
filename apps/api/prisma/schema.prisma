@@ -101,6 +101,8 @@ model User {
   auditEntries     AuditLog[]            @relation("AuditActor")
   groupMemberships ContractGroupMember[]
   xeroConnections  XeroConnection[]
+  shifts           Shift[]               @relation("ShiftUser")
+  timeEntries      TimeEntry[]           @relation("TimeEntryUser")
 
   @@index([role])
   @@index([status])
@@ -204,7 +206,9 @@ model Site {
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
-  groups ContractGroupSite[]
+  groups      ContractGroupSite[]
+  shifts      Shift[]
+  timeEntries TimeEntry[]
 
   @@index([status])
   @@index([name])
@@ -274,4 +278,121 @@ model XeroOAuthState {
   codeVerifier String
   expiresAt    DateTime
   createdAt    DateTime @default(now())
+}
+
+// ---------------- Stage 2: roster, time clock, timesheets ----------------
+
+enum ShiftStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+}
+
+enum TimeEntryStatus {
+  OPEN
+  COMPLETED
+  APPROVED
+  REJECTED
+}
+
+enum TimeEntrySource {
+  PHONE
+  MANAGER
+}
+
+/// A rostered block of work at a site. A shift with no person is an "open shift" anyone eligible can claim.
+model Shift {
+  id           String      @id @default(uuid()) @db.Uuid
+  siteId       String      @db.Uuid
+  site         Site        @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  userId       String?     @db.Uuid
+  user         User?       @relation("ShiftUser", fields: [userId], references: [id], onDelete: SetNull)
+  startsAt     DateTime
+  endsAt       DateTime
+  /// Planned unpaid break in minutes.
+  breakMinutes Int         @default(0)
+  title        String?
+  notes        String?
+  status       ShiftStatus @default(DRAFT)
+  /// Shifts created together as a repeating pattern share this id.
+  seriesId     String?     @db.Uuid
+  createdById  String?     @db.Uuid
+  publishedAt  DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  timeEntries TimeEntry[]
+
+  @@index([startsAt])
+  @@index([userId, startsAt])
+  @@index([siteId, startsAt])
+  @@index([seriesId])
+}
+
+/// One clock-on to clock-off. Location is only recorded at those two moments.
+model TimeEntry {
+  id                   String          @id @default(uuid()) @db.Uuid
+  userId               String          @db.Uuid
+  user                 User            @relation("TimeEntryUser", fields: [userId], references: [id], onDelete: Restrict)
+  siteId               String          @db.Uuid
+  site                 Site            @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  shiftId              String?         @db.Uuid
+  shift                Shift?          @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  clockInAt            DateTime
+  clockInLat           Float?
+  clockInLng           Float?
+  clockInAccuracyM     Float?
+  clockInDistanceM     Float?
+  clockOutAt           DateTime?
+  clockOutLat          Float?
+  clockOutLng          Float?
+  clockOutAccuracyM    Float?
+  clockOutDistanceM    Float?
+  /// True when clock-off happened outside the boundary (allowed, but flagged for the supervisor).
+  clockOutOutside      Boolean         @default(false)
+  status               TimeEntryStatus @default(OPEN)
+  source               TimeEntrySource @default(PHONE)
+  staffNote            String?
+  managerNote          String?
+  approvedById         String?         @db.Uuid
+  approvedAt           DateTime?
+  /// Unpaid break minutes set by a manager; overrides the breaks taken.
+  breakMinutesOverride Int?
+  editedById           String?         @db.Uuid
+  editedAt             DateTime?
+  /// Set when hours were sent to Xero, so they are never sent twice.
+  xeroSentAt           DateTime?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  breaks TimeBreak[]
+
+  @@index([userId, clockInAt])
+  @@index([siteId, clockInAt])
+  @@index([status])
+}
+
+model TimeBreak {
+  id          String    @id @default(uuid()) @db.Uuid
+  timeEntryId String    @db.Uuid
+  timeEntry   TimeEntry @relation(fields: [timeEntryId], references: [id], onDelete: Cascade)
+  startedAt   DateTime
+  endedAt     DateTime?
+  paid        Boolean   @default(false)
+
+  @@index([timeEntryId])
+}
+
+/// Public holidays (for penalty rates when sending hours to Xero).
+model PublicHoliday {
+  date  DateTime @id @db.Date
+  name  String
+  state String   @default("ACT")
+}
+
+/// Company-wide settings stored as key/value (for example which Xero pay items to use).
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
 }
