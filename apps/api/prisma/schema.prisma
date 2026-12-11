@@ -1,0 +1,112 @@
+// Enviro Team Connect database design.
+// Stage 0: people who can log in, their sessions, one-time links, and the audit log.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  SUPERVISOR
+  TEAM_LEADER
+  CLEANER
+  CLIENT
+}
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+}
+
+enum TokenPurpose {
+  INVITE
+  PASSWORD_RESET
+}
+
+model User {
+  id               String     @id @default(uuid()) @db.Uuid
+  email            String     @unique
+  passwordHash     String?
+  firstName        String
+  lastName         String
+  phone            String?
+  role             Role       @default(CLEANER)
+  status           UserStatus @default(INVITED)
+  /// Two-factor secret, encrypted at rest (AES-256-GCM).
+  mfaSecretEnc     String?
+  mfaEnabled       Boolean    @default(false)
+  /// Last accepted two-factor time step, so a code can't be used twice.
+  mfaLastUsedStep  Int?
+  failedLoginCount Int        @default(0)
+  lockedUntil      DateTime?
+  lastLoginAt      DateTime?
+  /// Link to the matching employee in Xero Payroll (Stage 1).
+  xeroEmployeeId   String?    @unique
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  sessions       Session[]
+  oneTimeTokens  OneTimeToken[]
+  auditEntries   AuditLog[]     @relation("AuditActor")
+
+  @@index([role])
+  @@index([status])
+}
+
+/// A signed-in device. The refresh token itself is never stored, only its hash.
+model Session {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash    String    @unique
+  /// Every refresh rotates the token; reusing an old one revokes the whole family.
+  familyId     String    @db.Uuid
+  mfaVerified  Boolean   @default(false)
+  userAgent    String?
+  ip           String?
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+/// Invitation and password-reset links. Only the hash of the token is stored.
+model OneTimeToken {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @db.Uuid
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   TokenPurpose
+  tokenHash String       @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime     @default(now())
+
+  @@index([userId, purpose])
+}
+
+/// Permanent record of who did what and when. Never edited or deleted by the app.
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String?
+  entityId   String?
+  metadata   Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId])
+  @@index([entityType, entityId])
+}

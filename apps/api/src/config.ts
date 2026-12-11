@@ -1,0 +1,55 @@
+import { z } from 'zod';
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(4000),
+  DATABASE_URL: z.string().min(1),
+  WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
+  JWT_ACCESS_SECRET: z.string().min(16, 'JWT_ACCESS_SECRET must be a long random string'),
+  JWT_MFA_SECRET: z.string().min(16, 'JWT_MFA_SECRET must be a long random string'),
+  ENCRYPTION_KEY: z.string().min(1),
+  COOKIE_SECURE: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
+});
+
+export type AppConfig = z.infer<typeof envSchema> & { encryptionKey: Buffer };
+
+let cached: AppConfig | undefined;
+
+/** Reads and checks settings once. The server refuses to start if anything is missing. */
+export function loadConfig(): AppConfig {
+  if (cached) return cached;
+  const parsed = envSchema.safeParse(process.env);
+  if (!parsed.success) {
+    const problems = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`).join('\n');
+    throw new Error(`Invalid server settings:\n${problems}`);
+  }
+  const encryptionKey = Buffer.from(parsed.data.ENCRYPTION_KEY, 'base64');
+  if (encryptionKey.length !== 32) {
+    throw new Error('ENCRYPTION_KEY must be 32 bytes, base64 encoded (openssl rand -base64 32)');
+  }
+  if (parsed.data.NODE_ENV === 'production') {
+    if (!parsed.data.COOKIE_SECURE) throw new Error('COOKIE_SECURE must be true in production');
+    if (parsed.data.JWT_ACCESS_SECRET === parsed.data.JWT_MFA_SECRET) {
+      throw new Error('JWT_ACCESS_SECRET and JWT_MFA_SECRET must be different');
+    }
+  }
+  cached = { ...parsed.data, encryptionKey };
+  return cached;
+}
+
+/** For tests only. */
+export function resetConfigCache(): void {
+  cached = undefined;
+}
+
+export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
+export const MFA_TOKEN_TTL_SECONDS = 5 * 60;
+export const REFRESH_TOKEN_TTL_DAYS = 30;
+export const INVITE_TTL_HOURS = 7 * 24;
+export const RESET_TTL_HOURS = 1;
+export const MAX_FAILED_LOGINS = 5;
+export const LOCKOUT_MINUTES = 15;
+export const REFRESH_COOKIE = 'etc_refresh';

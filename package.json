@@ -1,0 +1,16 @@
+{
+  "name": "enviro-team-connect",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Enviro Facility Services staff and operations platform",
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build:shared": "pnpm --filter @enviro/shared build",
+    "dev:api": "pnpm build:shared && pnpm --filter @enviro/api dev",
+    "dev:web": "pnpm build:shared && pnpm --filter @enviro/web dev",
+    "build": "pnpm build:shared && pnpm --filter @enviro/api build && pnpm --filter @enviro/web build",
+    "typecheck": "pnpm build:shared && pnpm -r typecheck",
+    "test": "pnpm build:shared && pnpm --filter @enviro/api test"
+  }
+}
