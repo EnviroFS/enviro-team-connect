@@ -8,6 +8,15 @@ const envSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(16, 'JWT_ACCESS_SECRET must be a long random string'),
   JWT_MFA_SECRET: z.string().min(16, 'JWT_MFA_SECRET must be a long random string'),
   ENCRYPTION_KEY: z.string().min(1),
+  // Xero: from the app you register at developer.xero.com. Leave blank until then.
+  XERO_CLIENT_ID: z.string().optional().default(''),
+  XERO_CLIENT_SECRET: z.string().optional().default(''),
+  XERO_SCOPES: z
+    .string()
+    .default('openid profile email offline_access payroll.employees.read payroll.settings.read payroll.timesheets'),
+  XERO_LOGIN_URL: z.string().url().default('https://login.xero.com/identity/connect/authorize'),
+  XERO_IDENTITY_URL: z.string().url().default('https://identity.xero.com'),
+  XERO_API_URL: z.string().url().default('https://api.xero.com'),
   COOKIE_SECURE: z
     .string()
     .optional()

@@ -8,3 +8,9 @@ process.env.JWT_MFA_SECRET = 'test-mfa-secret-0123456789abc';
 process.env.ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
 process.env.COOKIE_SECURE = 'false';
 process.env.DISABLE_RATE_LIMIT = 'true';
+// A pretend Xero server runs on this port during the Xero tests.
+process.env.XERO_CLIENT_ID = 'test-client';
+process.env.XERO_CLIENT_SECRET = 'test-secret';
+process.env.XERO_LOGIN_URL = 'http://127.0.0.1:4599/authorize';
+process.env.XERO_IDENTITY_URL = 'http://127.0.0.1:4599';
+process.env.XERO_API_URL = 'http://127.0.0.1:4599';

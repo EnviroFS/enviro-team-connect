@@ -26,37 +26,26 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     section: 'People and sites',
     items: [
       { label: 'Staff', href: '/staff', icon: '👥', roles: ['OWNER', 'ADMIN', 'SUPERVISOR'] },
-      { label: 'Sites and contract groups', stage: 1, icon: '📍' },
+      { label: 'Sites', href: '/sites', icon: '📍', roles: ['OWNER', 'ADMIN', 'SUPERVISOR', 'TEAM_LEADER'] },
+      { label: 'Contract groups', href: '/groups', icon: '🗂', roles: ['OWNER', 'ADMIN', 'SUPERVISOR', 'TEAM_LEADER'] },
     ],
   },
   {
-    section: 'Operations',
+    section: 'Settings',
     items: [
-      { label: 'Roster', stage: 2, icon: '🗓' },
-      { label: 'Time clock and timesheets', stage: 2, icon: '⏱' },
-      { label: 'Checklists and forms', stage: 3, icon: '☑' },
-      { label: 'Quality inspections', stage: 3, icon: '★' },
-    ],
-  },
-  {
-    section: 'Communication',
-    items: [
-      { label: 'Messages and calls', stage: 4, icon: '💬' },
-      { label: 'Client portal', stage: 5, icon: '🏫' },
-    ],
-  },
-  {
-    section: 'Safety and assets',
-    items: [
-      { label: 'Incidents', stage: 5, icon: '⚠' },
-      { label: 'Equipment', stage: 5, icon: '🧰' },
-    ],
-  },
-  {
-    section: 'Management',
-    items: [
-      { label: 'Reports', stage: 6, icon: '📊' },
+      { label: 'Xero', href: '/settings/xero', icon: '🔗', roles: ['OWNER', 'ADMIN'] },
+      { label: 'Custom fields', href: '/settings/custom-fields', icon: '✎', roles: ['OWNER', 'ADMIN'] },
       { label: 'Audit log', href: '/audit', icon: '🛡', roles: ['OWNER', 'ADMIN'] },
+    ],
+  },
+  {
+    section: 'Coming next',
+    items: [
+      { label: 'Roster and time clock', stage: 2, icon: '🗓' },
+      { label: 'Checklists and inspections', stage: 3, icon: '☑' },
+      { label: 'Messages and calls', stage: 4, icon: '💬' },
+      { label: 'Client portal, incidents, equipment', stage: 5, icon: '🏫' },
+      { label: 'Reports', stage: 6, icon: '📊' },
     ],
   },
 ];
@@ -133,7 +122,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                           {inner}
                         </Link>
                       ) : (
-                        <div className="flex cursor-default items-center gap-2 rounded-lg px-2 py-2 text-sm text-brand-100/50" title="Coming in a later stage">
+                        <div className="flex cursor-default items-center gap-2 rounded-lg px-2 py-1 text-xs text-brand-100/50" title="Coming in a later stage">
                           {inner}
                         </div>
                       )}

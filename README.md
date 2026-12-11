@@ -18,7 +18,18 @@ This code is owned by Enviro Facility Services.
 - A permanent audit log of every sign-in and change
 - Branded admin dashboard that works on desktop, tablet and phone
 
-See [docs/architecture.md](docs/architecture.md) for the technical design and
+**Stage 1: People and sites**
+
+- Connect to Xero and import staff from Xero Payroll (preview first, then import)
+- Staff profiles: job title, employment type, start and finish dates, notes
+- Custom fields for staff and sites (for example WWVP card, uniform size)
+- Sites with address, map pin and a clock-on boundary circle, plus a map of all sites
+- Import all your sites from a spreadsheet
+- Contract groups ("smart groups") that link a contract's sites, staff and client contacts,
+  with automatic membership rules
+- Supervisors and team leaders only see the sites and groups they belong to
+
+See [docs/xero-setup.md](docs/xero-setup.md) to connect Xero, [docs/architecture.md](docs/architecture.md) for the technical design and
 [docs/brand.md](docs/brand.md) for colours.
 
 ## Running it on a computer (for developers)
@@ -66,7 +77,7 @@ These run automatically on GitHub for every change.
 | Stage | What it adds |
 |---|---|
 | 0 | Foundations: secure logins, roles, two-factor, audit log, dashboard ✅ |
-| 1 | People and sites: Xero staff import, 100 sites with GPS boundaries, contract groups |
+| 1 | People and sites: Xero staff import, 100 sites with GPS boundaries, contract groups ✅ |
 | 2 | Rostering and GPS time clock, timesheet approval, hours to Xero, staff mobile app |
 | 3 | Checklists, custom forms and quality inspections |
 | 4 | Messaging, announcements and in-app calling |

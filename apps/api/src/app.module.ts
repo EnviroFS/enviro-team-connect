@@ -4,9 +4,13 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { AuthGuard } from './common/auth.guard';
+import { CustomFieldsModule } from './custom-fields/custom-fields.module';
+import { GroupsModule } from './groups/groups.module';
 import { HealthController } from './health.controller';
 import { PrismaModule } from './prisma/prisma.module';
+import { SitesModule } from './sites/sites.module';
 import { UsersModule } from './users/users.module';
+import { XeroModule } from './xero/xero.module';
 
 @Module({
   imports: [
@@ -17,7 +21,11 @@ import { UsersModule } from './users/users.module';
     PrismaModule,
     AuditModule,
     AuthModule,
+    CustomFieldsModule,
+    GroupsModule,
     UsersModule,
+    SitesModule,
+    XeroModule,
   ],
   controllers: [HealthController],
   providers: [

@@ -5,12 +5,17 @@ import {
   type InviteUserInput,
   type Paginated,
   type PublicUser,
+  type CustomFieldValues,
   type Role,
+  type StaffProfile,
+  type UpdateStaffProfileInput,
   type UpdateUserInput,
   type UserStatus,
 } from '@enviro/shared';
 import { AuditService } from '../audit/audit.service';
 import { AuthService } from '../auth/auth.service';
+import { CustomFieldsService } from '../custom-fields/custom-fields.service';
+import { GroupsService } from '../groups/groups.service';
 import { TokensService } from '../auth/tokens.service';
 import { randomToken, sha256 } from '../common/crypto';
 import type { AuthContext } from '../common/decorators';
@@ -25,7 +30,46 @@ export class UsersService {
     private readonly audit: AuditService,
     private readonly tokens: TokensService,
     private readonly auth: AuthService,
+    private readonly fields: CustomFieldsService,
+    private readonly groups: GroupsService,
   ) {}
+
+  async profile(id: string): Promise<StaffProfile> {
+    const u = await this.get(id);
+    return {
+      jobTitle: u.jobTitle,
+      employmentType: u.employmentType,
+      startDate: u.startDate?.toISOString().slice(0, 10) ?? null,
+      endDate: u.endDate?.toISOString().slice(0, 10) ?? null,
+      notes: u.notes,
+      customFields: (u.customFields ?? {}) as CustomFieldValues,
+      xeroEmployeeId: u.xeroEmployeeId,
+      xeroSyncedAt: u.xeroSyncedAt?.toISOString() ?? null,
+      groups: await this.groups.groupsForUser(id),
+    };
+  }
+
+  async updateProfile(actor: AuthContext, id: string, input: UpdateStaffProfileInput, ip: string | null): Promise<StaffProfile> {
+    const user = await this.get(id);
+    if (actor.userId !== id && !canManageRole(actor.role, user.role)) {
+      throw new ForbiddenException("You don't have permission to edit this person");
+    }
+    const customFields = input.customFields ? await this.fields.validate('STAFF', input.customFields, user.customFields) : undefined;
+    const date = (v: string | null | undefined) => (v === undefined ? undefined : v === null ? null : new Date(`${v}T00:00:00Z`));
+    await this.prisma.user.update({
+      where: { id },
+      data: {
+        jobTitle: input.jobTitle,
+        employmentType: input.employmentType,
+        startDate: date(input.startDate),
+        endDate: date(input.endDate),
+        notes: input.notes,
+        customFields,
+      },
+    });
+    await this.audit.record({ actorId: actor.userId, action: 'user.profile_updated', entityType: 'User', entityId: id, metadata: { fields: Object.keys(input) }, ip });
+    return this.profile(id);
+  }
 
   async list(q: { page: number; pageSize: number; search?: string; role?: Role; status?: UserStatus }): Promise<Paginated<PublicUser>> {
     const where: Prisma.UserWhereInput = {
