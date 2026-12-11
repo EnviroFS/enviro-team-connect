@@ -1,0 +1,44 @@
+@import 'tailwindcss';
+
+/* Enviro Facility Services brand colours (from the company logo and website). */
+@theme {
+  --color-brand-50: #eef5ec;
+  --color-brand-100: #d8e8d3;
+  --color-brand-200: #b6dec3; /* website mint */
+  --color-brand-300: #8fb987;
+  --color-brand-400: #5e8f55;
+  --color-brand-500: #4a7a41;
+  --color-brand-600: #396032; /* logo green: primary */
+  --color-brand-700: #2e4e28;
+  --color-brand-800: #233c1f;
+  --color-brand-900: #182a15;
+  --color-ink: #191919; /* logo charcoal */
+  --color-canvas: #f5f5f5;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+body {
+  @apply bg-canvas text-ink antialiased;
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-brand-600 text-white hover:bg-brand-700;
+}
+@utility btn-secondary {
+  @apply btn border border-neutral-300 bg-white text-ink hover:bg-neutral-50;
+}
+@utility btn-danger {
+  @apply btn border border-red-200 bg-white text-red-700 hover:bg-red-50;
+}
+@utility input {
+  @apply block w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm shadow-xs placeholder:text-neutral-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-200 focus:outline-none;
+}
+@utility label {
+  @apply mb-1 block text-sm font-medium text-neutral-700;
+}
+@utility card {
+  @apply rounded-xl border border-neutral-200 bg-white shadow-xs;
+}

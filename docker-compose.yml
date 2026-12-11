@@ -1,0 +1,17 @@
+# Local development database. Run: docker compose up -d
+# PostGIS is PostgreSQL with map support, needed from Stage 1 for site geofences.
+services:
+  db:
+    image: postgis/postgis:16-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: enviro
+      POSTGRES_PASSWORD: enviro
+      POSTGRES_DB: enviro
+    ports:
+      - '5432:5432'
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./scripts/create-test-db.sql:/docker-entrypoint-initdb.d/create-test-db.sql:ro
+volumes:
+  db-data:
