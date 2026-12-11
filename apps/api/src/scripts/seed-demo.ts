@@ -3,8 +3,8 @@
  * so the prototype can be tried out. It refuses to run if anyone already has an account.
  * Usage: DEMO_PASSWORD=choose-a-password pnpm --filter @enviro/api seed:demo
  */
-import { PrismaClient, type Role } from '@prisma/client';
-import { ACT_PUBLIC_HOLIDAYS, addDays, dateKey, passwordSchema, weekStart, zonedToUtc } from '@enviro/shared';
+import { Prisma, PrismaClient, type Role } from '@prisma/client';
+import { ACT_PUBLIC_HOLIDAYS, addDays, dateKey, passwordSchema, scoreAnswers, starterTemplates, weekStart, zonedToUtc, type Answers, type FormSection } from '@enviro/shared';
 import { hashPassword } from '../auth/password';
 
 const SITES = [
@@ -83,6 +83,25 @@ async function main() {
       await prisma.shift.create({ data: { siteId: sites[1]!.id, startsAt: zonedToUtc(sat, '08:00'), endsAt: zonedToUtc(sat, '12:00'), status, title: 'Weekend deep clean' } });
     }
 
+    // Checklists and an inspection template, from the starter set.
+    const owner = await prisma.user.findUniqueOrThrow({ where: { email: 'owner@demo.envirofs.test' } });
+    const templates = [];
+    for (const t of starterTemplates()) {
+      templates.push(
+        await prisma.formTemplate.create({
+          data: { name: t.name, description: t.description ?? null, kind: t.kind, passMark: t.passMark ?? null, sections: t.sections as unknown as Prisma.InputJsonValue, createdById: owner.id },
+        }),
+      );
+    }
+    const [schoolList, elcList, inspection] = templates as [(typeof templates)[0], (typeof templates)[0], (typeof templates)[0]];
+    await prisma.formAssignment.createMany({
+      data: [
+        ...sites.filter((s) => s.type !== 'EARLY_LEARNING').map((s) => ({ templateId: schoolList.id, siteId: s.id })),
+        ...sites.filter((s) => s.type === 'EARLY_LEARNING').map((s) => ({ templateId: elcList.id, siteId: s.id })),
+        ...sites.map((s) => ({ templateId: inspection.id, siteId: s.id })),
+      ],
+    });
+
     // Last week's clock-ons, mostly on time, with a few things for the supervisor to check.
     const shifts = await prisma.shift.findMany({ where: { userId: { not: null }, startsAt: { gte: zonedToUtc(addDays(thisWeek, -7), '00:00'), lt: zonedToUtc(thisWeek, '00:00') } } });
     let n = 0;
@@ -91,7 +110,7 @@ async function main() {
       const lateBy = n % 9 === 0 ? 25 : (n % 5) - 2;
       const earlyBy = n % 11 === 0 ? 40 : (n % 3) - 1;
       const site = sites.find((x) => x.id === s.siteId)!;
-      await prisma.timeEntry.create({
+      const entry = await prisma.timeEntry.create({
         data: {
           userId: s.userId!,
           siteId: s.siteId,
@@ -105,6 +124,79 @@ async function main() {
           clockOutOutside: n % 13 === 0,
           status: 'COMPLETED',
           staffNote: n % 9 === 0 ? 'Gate was locked, waited for the caretaker' : null,
+        },
+      });
+      // Most visits have their checklist done; a few were missed, and a few have a task not done.
+      if (n % 8 === 0) continue;
+      const template = site.type === 'EARLY_LEARNING' ? elcList : schoolList;
+      const sections = template.sections as unknown as FormSection[];
+      const answers: Answers = {};
+      for (const sec of sections) {
+        for (const item of sec.items) {
+          if (item.type === 'CHECK') answers[item.id] = { value: 'DONE' };
+          if (item.type === 'YES_NO') answers[item.id] = { value: 'NO' };
+        }
+      }
+      if (n % 6 === 0) answers[sections[1]!.items[2]!.id] = { value: 'NOT_DONE', note: 'Out of paper towel, none in the store room' };
+      const score = scoreAnswers(sections, answers);
+      await prisma.formSubmission.create({
+        data: {
+          templateId: template.id,
+          templateVersion: 1,
+          templateName: template.name,
+          sections: template.sections as Prisma.InputJsonValue,
+          kind: 'CHECKLIST',
+          siteId: s.siteId,
+          userId: s.userId!,
+          timeEntryId: entry.id,
+          status: 'SUBMITTED',
+          answers: answers as Prisma.InputJsonValue,
+          scorePercent: score.percent,
+          issues: score.issues,
+          startedAt: new Date(entry.clockOutAt!.getTime() - 20 * 60_000),
+          submittedAt: new Date(entry.clockOutAt!.getTime() - 5 * 60_000),
+        },
+      });
+    }
+
+    // Two inspections by the supervisor last week.
+    const insSections = inspection.sections as unknown as FormSection[];
+    for (const [i, ratings] of [
+      [0, [5, 4, 5, 'PASS', 'PASS', 4, 5, 4, 4, 5, 'PASS', 'PASS', 'PASS']],
+      [1, [4, 3, 4, 'PASS', 'FAIL', 2, 3, 4, 4, 4, 'PASS', 'PASS', 'FAIL']],
+    ] as const) {
+      const answers: Answers = {};
+      let k = 0;
+      for (const sec of insSections) {
+        for (const item of sec.items) {
+          if (['RATING', 'PASS_FAIL'].includes(item.type)) {
+            const v = ratings[k++];
+            const bad = v === 'FAIL' || (typeof v === 'number' && v <= 2);
+            answers[item.id] = { value: v, note: bad ? (item.type === 'RATING' ? 'Floor not mopped behind the door, grime build-up' : 'Fixing needed, follow up with the team') : null };
+          }
+        }
+      }
+      answers['so-client'] = { value: 'NO' };
+      answers['so-comments'] = { value: i === 0 ? 'Excellent standard throughout. Thanks team.' : 'Toilets need more attention. Discussed with the team leader.' };
+      const score = scoreAnswers(insSections, answers);
+      const at = zonedToUtc(addDays(thisWeek, -5 + i * 2), '17:30');
+      await prisma.formSubmission.create({
+        data: {
+          templateId: inspection.id,
+          templateVersion: 1,
+          templateName: inspection.name,
+          sections: inspection.sections as Prisma.InputJsonValue,
+          kind: 'INSPECTION',
+          passMark: inspection.passMark,
+          siteId: sites[i]!.id,
+          userId: sup.id,
+          status: 'SUBMITTED',
+          answers: answers as Prisma.InputJsonValue,
+          scorePercent: score.percent,
+          passed: score.percent != null ? score.percent >= inspection.passMark! : null,
+          issues: score.issues,
+          startedAt: new Date(at.getTime() - 40 * 60_000),
+          submittedAt: at,
         },
       });
     }

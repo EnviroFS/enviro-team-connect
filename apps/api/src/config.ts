@@ -17,6 +17,8 @@ const envSchema = z.object({
   XERO_LOGIN_URL: z.string().url().default('https://login.xero.com/identity/connect/authorize'),
   XERO_IDENTITY_URL: z.string().url().default('https://identity.xero.com'),
   XERO_API_URL: z.string().url().default('https://api.xero.com'),
+  /** Where checklist photos and signatures are kept. Swap for Amazon S3 (Sydney) when hosting is set up. */
+  UPLOAD_DIR: z.string().min(1).default('./uploads'),
   COOKIE_SECURE: z
     .string()
     .optional()

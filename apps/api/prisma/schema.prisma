@@ -1,6 +1,8 @@
 // Enviro Team Connect database design.
 // Stage 0: people who can log in, their sessions, one-time links, and the audit log.
 // Stage 1: staff details, custom fields, sites, contract groups and the Xero connection.
+// Stage 2: roster, time clock, timesheets.
+// Stage 3: checklists, inspections and custom forms (one form engine).
 
 generator client {
   provider = "prisma-client-js"
@@ -103,6 +105,7 @@ model User {
   xeroConnections  XeroConnection[]
   shifts           Shift[]               @relation("ShiftUser")
   timeEntries      TimeEntry[]           @relation("TimeEntryUser")
+  formSubmissions  FormSubmission[]
 
   @@index([role])
   @@index([status])
@@ -207,8 +210,10 @@ model Site {
   updatedAt       DateTime     @updatedAt
 
   groups      ContractGroupSite[]
-  shifts      Shift[]
-  timeEntries TimeEntry[]
+  shifts          Shift[]
+  timeEntries     TimeEntry[]
+  formAssignments FormAssignment[]
+  formSubmissions FormSubmission[]
 
   @@index([status])
   @@index([name])
@@ -365,7 +370,8 @@ model TimeEntry {
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
 
-  breaks TimeBreak[]
+  breaks          TimeBreak[]
+  formSubmissions FormSubmission[]
 
   @@index([userId, clockInAt])
   @@index([siteId, clockInAt])
@@ -395,4 +401,108 @@ model Setting {
   key       String   @id
   value     Json
   updatedAt DateTime @updatedAt
+}
+
+// ---------------- Stage 3: checklists, inspections and forms ----------------
+
+enum FormKind {
+  CHECKLIST
+  INSPECTION
+  FORM
+}
+
+enum SubmissionStatus {
+  IN_PROGRESS
+  SUBMITTED
+}
+
+enum AttachmentKind {
+  PHOTO
+  SIGNATURE
+}
+
+/// A checklist, inspection or form design. Questions are stored as JSON sections (see packages/shared/src/forms.ts).
+model FormTemplate {
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String
+  description String?
+  kind        FormKind
+  status      ActiveStatus @default(ACTIVE)
+  /// Inspections: percentage needed to pass.
+  passMark    Int?
+  sections    Json
+  /// Goes up by one each time the questions change. Each submission keeps a copy of the questions it answered.
+  version     Int          @default(1)
+  createdById String?      @db.Uuid
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  sites       FormAssignment[]
+  submissions FormSubmission[]
+
+  @@index([kind, status])
+}
+
+/// Which sites a checklist or inspection is used at.
+model FormAssignment {
+  templateId String       @db.Uuid
+  template   FormTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  siteId     String       @db.Uuid
+  site       Site         @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  addedAt    DateTime     @default(now())
+
+  @@id([templateId, siteId])
+  @@index([siteId])
+}
+
+/// One filled-in checklist, inspection or form.
+model FormSubmission {
+  id              String           @id @default(uuid()) @db.Uuid
+  templateId      String           @db.Uuid
+  template        FormTemplate     @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  templateVersion Int
+  /// Copy of the template's name and questions when this was started, so later edits never change old records.
+  templateName    String
+  sections        Json
+  kind            FormKind
+  passMark        Int?
+  siteId          String?          @db.Uuid
+  site            Site?            @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  userId          String           @db.Uuid
+  user            User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  /// The clock-on this checklist was done during.
+  timeEntryId     String?          @db.Uuid
+  timeEntry       TimeEntry?       @relation(fields: [timeEntryId], references: [id], onDelete: SetNull)
+  status          SubmissionStatus @default(IN_PROGRESS)
+  answers         Json             @default("{}")
+  scorePercent    Float?
+  passed          Boolean?
+  issues          Int              @default(0)
+  startedAt       DateTime         @default(now())
+  submittedAt     DateTime?
+  updatedAt       DateTime         @updatedAt
+
+  attachments FormAttachment[]
+
+  @@index([kind, submittedAt])
+  @@index([siteId, submittedAt])
+  @@index([userId, status])
+  @@index([timeEntryId])
+  @@index([templateId])
+}
+
+/// A photo or signature on a submission. The file itself lives in file storage under storageKey.
+model FormAttachment {
+  id           String         @id @default(uuid()) @db.Uuid
+  submissionId String         @db.Uuid
+  submission   FormSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  itemId       String
+  kind         AttachmentKind
+  mimeType     String
+  sizeBytes    Int
+  storageKey   String         @unique
+  uploadedById String?        @db.Uuid
+  createdAt    DateTime       @default(now())
+
+  @@index([submissionId])
 }
