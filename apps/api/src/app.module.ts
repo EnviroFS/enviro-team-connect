@@ -8,7 +8,10 @@ import { CustomFieldsModule } from './custom-fields/custom-fields.module';
 import { GroupsModule } from './groups/groups.module';
 import { HealthController } from './health.controller';
 import { PrismaModule } from './prisma/prisma.module';
+import { RosterModule } from './roster/roster.module';
 import { SitesModule } from './sites/sites.module';
+import { TimeclockModule } from './timeclock/timeclock.module';
+import { TimesheetsModule } from './timesheets/timesheets.module';
 import { UsersModule } from './users/users.module';
 import { XeroModule } from './xero/xero.module';
 
@@ -26,6 +29,9 @@ import { XeroModule } from './xero/xero.module';
     UsersModule,
     SitesModule,
     XeroModule,
+    RosterModule,
+    TimeclockModule,
+    TimesheetsModule,
   ],
   controllers: [HealthController],
   providers: [

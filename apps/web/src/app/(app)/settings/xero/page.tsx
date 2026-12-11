@@ -1,6 +1,6 @@
 'use client';
 
-import type { XeroEmployeePreview, XeroImportResult, XeroStatus } from '@enviro/shared';
+import type { XeroEarningsRate, XeroEmployeePreview, XeroImportResult, XeroPayItemSettings, XeroStatus } from '@enviro/shared';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Badge, PageHeader, Spinner } from '@/components/ui';
@@ -94,7 +94,7 @@ function XeroSettings() {
 
   return (
     <>
-      <PageHeader title="Xero" description="Bring staff in from Xero Payroll. Later stages send approved timesheets back to Xero." />
+      <PageHeader title="Xero" description="Bring staff in from Xero Payroll, and send approved timesheet hours back to it." />
       <div className="mb-4 space-y-2">
         {params.get('connected') && !error && <Alert kind="success">Connected to {params.get('connected')}.</Alert>}
         {error && <Alert>{error}</Alert>}
@@ -208,7 +208,90 @@ function XeroSettings() {
           )}
         </section>
       )}
+      {status.connected && <PayItems />}
     </>
+  );
+}
+
+const PAY_ITEM_ROWS: { key: keyof XeroPayItemSettings; label: string; hint: string }[] = [
+  { key: 'ordinary', label: 'Ordinary hours', hint: 'Monday to Friday, and any day below left blank.' },
+  { key: 'saturday', label: 'Saturday', hint: 'Leave blank to pay Saturdays as ordinary hours.' },
+  { key: 'sunday', label: 'Sunday', hint: 'Leave blank to pay Sundays as ordinary hours.' },
+  { key: 'publicHoliday', label: 'Public holidays', hint: 'Uses the days on the Public holidays page.' },
+];
+
+function PayItems() {
+  const [rates, setRates] = useState<XeroEarningsRate[] | null>(null);
+  const [value, setValue] = useState<XeroPayItemSettings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    Promise.all([api<XeroEarningsRate[]>('/xero/earnings-rates'), api<XeroPayItemSettings>('/xero/pay-item-settings')])
+      .then(([r, s]) => {
+        setRates(r);
+        setValue(s);
+      })
+      .catch((e) => setError(errorMessage(e)));
+  }, []);
+
+  async function save() {
+    if (!value) return;
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      setValue(await api<XeroPayItemSettings>('/xero/pay-item-settings', { method: 'PUT', json: { ...value, ordinary: value.ordinary ?? '' } }));
+      setSaved(true);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card mt-6 p-6">
+      <h2 className="font-semibold">Pay items for timesheets</h2>
+      <p className="mb-4 text-sm text-neutral-600">
+        When you send approved hours to Xero, each day’s hours go on the pay item chosen here. Penalty rates come from the pay item set up in Xero.
+      </p>
+      {error && <Alert>{error}</Alert>}
+      {!rates || !value ? (
+        !error && <Spinner />
+      ) : (
+        <div className="space-y-3">
+          {PAY_ITEM_ROWS.map((row) => (
+            <div key={row.key} className="grid items-center gap-2 sm:grid-cols-[200px_1fr]">
+              <label htmlFor={`pi-${row.key}`} className="text-sm font-medium">
+                {row.label}
+                <span className="block text-xs font-normal text-neutral-500">{row.hint}</span>
+              </label>
+              <select
+                id={`pi-${row.key}`}
+                className="input"
+                value={value[row.key] ?? ''}
+                onChange={(e) => setValue({ ...value, [row.key]: e.target.value || null })}
+              >
+                <option value="">{row.key === 'ordinary' ? 'Pick a pay item…' : 'Same as ordinary hours'}</option>
+                {rates.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+          <div className="flex items-center justify-end gap-3 pt-2">
+            {saved && <span className="text-sm text-brand-700">Saved</span>}
+            <button className="btn-primary" disabled={busy || !value.ordinary} onClick={() => void save()}>
+              Save pay items
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 

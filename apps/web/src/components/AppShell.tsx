@@ -20,7 +20,17 @@ interface NavItem {
 export const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: 'Overview',
-    items: [{ label: 'Dashboard', href: '/', icon: '◧' }],
+    items: [
+      { label: 'Dashboard', href: '/', icon: '◧' },
+      { label: 'My shifts and clock-on', href: '/clock', icon: '⏱' },
+    ],
+  },
+  {
+    section: 'Rostering and time',
+    items: [
+      { label: 'Roster', href: '/roster', icon: '🗓', roles: ['OWNER', 'ADMIN', 'SUPERVISOR'] },
+      { label: 'Timesheets', href: '/timesheets', icon: '🕒', roles: ['OWNER', 'ADMIN', 'SUPERVISOR'] },
+    ],
   },
   {
     section: 'People and sites',
@@ -34,6 +44,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     section: 'Settings',
     items: [
       { label: 'Xero', href: '/settings/xero', icon: '🔗', roles: ['OWNER', 'ADMIN'] },
+      { label: 'Public holidays', href: '/settings/public-holidays', icon: '🎉', roles: ['OWNER', 'ADMIN'] },
       { label: 'Custom fields', href: '/settings/custom-fields', icon: '✎', roles: ['OWNER', 'ADMIN'] },
       { label: 'Audit log', href: '/audit', icon: '🛡', roles: ['OWNER', 'ADMIN'] },
     ],
@@ -41,7 +52,6 @@ export const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: 'Coming next',
     items: [
-      { label: 'Roster and time clock', stage: 2, icon: '🗓' },
       { label: 'Checklists and inspections', stage: 3, icon: '☑' },
       { label: 'Messages and calls', stage: 4, icon: '💬' },
       { label: 'Client portal, incidents, equipment', stage: 5, icon: '🏫' },
@@ -63,6 +73,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => setMenuOpen(false), [pathname]);
 
+  // Cleaners use the phone-friendly staff app.
+  useEffect(() => {
+    if (status === 'signedIn' && user?.role === 'CLEANER' && !mfaSetupRequired) router.replace('/clock');
+  }, [status, user, mfaSetupRequired, router]);
+
   if (status !== 'signedIn' || !user || mfaSetupRequired) {
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -76,8 +91,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
         <Logo size="lg" />
         <p className="max-w-md text-neutral-700">
-          Hi {user.firstName}. The admin dashboard is for managers. {user.role === 'CLIENT' ? 'Your client portal' : 'The Enviro staff app'} is coming
-          soon.
+          Hi {user.firstName}. The admin dashboard is for managers. {user.role === 'CLIENT' ? 'Your client portal is coming soon.' : 'Taking you to your shifts…'}
         </p>
         <button className="btn-secondary" onClick={() => void logout()}>
           Sign out

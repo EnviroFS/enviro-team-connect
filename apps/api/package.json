@@ -10,7 +10,8 @@
     "test": "prisma generate && jest --runInBand",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "seed:owner": "tsx --env-file-if-exists=.env src/scripts/create-owner.ts"
+    "seed:owner": "tsx --env-file-if-exists=.env src/scripts/create-owner.ts",
+    "seed:demo": "node --env-file-if-exists=.env dist/scripts/seed-demo.js"
   },
   "dependencies": {
     "@enviro/shared": "workspace:*",
