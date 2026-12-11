@@ -10,6 +10,7 @@ import {
   type Role,
   type UserStatus,
 } from '@enviro/shared';
+import Link from 'next/link';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Alert, Badge, CopyField, Modal, PageHeader, Spinner } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
@@ -54,9 +55,14 @@ export default function StaffPage() {
         description="Everyone who can sign in: cleaners, team leaders, supervisors, office staff and client contacts."
         actions={
           canEdit && (
-            <button className="btn-primary" onClick={() => setInviting(true)}>
-              + Add person
-            </button>
+            <>
+              <Link href="/settings/xero" className="btn-secondary">
+                Import from Xero
+              </Link>
+              <button className="btn-primary" onClick={() => setInviting(true)}>
+                + Add person
+              </button>
+            </>
           )
         }
       />
@@ -98,9 +104,9 @@ export default function StaffPage() {
               {data.items.map((u) => (
                 <tr key={u.id} className="hover:bg-neutral-50">
                   <td className="px-4 py-3">
-                    <div className="font-medium">
+                    <Link href={`/staff/${u.id}`} className="font-medium hover:text-brand-600 hover:underline">
                       {u.firstName} {u.lastName}
-                    </div>
+                    </Link>
                     <div className="text-xs text-neutral-500">{u.email}</div>
                   </td>
                   <td className="px-4 py-3">{ROLE_LABELS[u.role]}</td>

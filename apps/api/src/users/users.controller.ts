@@ -1,6 +1,15 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
-import { inviteUserSchema, ROLES, updateUserSchema, USER_STATUSES, type InviteUserInput, type UpdateUserInput } from '@enviro/shared';
+import {
+  inviteUserSchema,
+  ROLES,
+  updateStaffProfileSchema,
+  updateUserSchema,
+  USER_STATUSES,
+  type InviteUserInput,
+  type UpdateStaffProfileInput,
+  type UpdateUserInput,
+} from '@enviro/shared';
 import { z } from 'zod';
 import { CurrentAuth, Roles, type AuthContext } from '../common/decorators';
 import { ZodPipe } from '../common/zod.pipe';
@@ -31,6 +40,23 @@ export class UsersController {
   @Roles('OWNER', 'ADMIN', 'SUPERVISOR')
   async get(@Param('id', uuid) id: string) {
     return toPublicUser(await this.users.get(id));
+  }
+
+  @Get(':id/profile')
+  @Roles('OWNER', 'ADMIN', 'SUPERVISOR')
+  profile(@Param('id', uuid) id: string) {
+    return this.users.profile(id);
+  }
+
+  @Patch(':id/profile')
+  @Roles('OWNER', 'ADMIN')
+  updateProfile(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', uuid) id: string,
+    @Body(new ZodPipe(updateStaffProfileSchema)) body: UpdateStaffProfileInput,
+    @Req() req: Request,
+  ) {
+    return this.users.updateProfile(auth, id, body, req.ip ?? null);
   }
 
   @Post()

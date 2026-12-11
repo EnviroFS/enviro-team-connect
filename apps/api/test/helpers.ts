@@ -16,10 +16,17 @@ export async function bootApp(): Promise<{ app: INestApplication; prisma: Prisma
 }
 
 export async function resetDb(prisma: PrismaClient): Promise<void> {
-  await prisma.$executeRawUnsafe('TRUNCATE "AuditLog", "OneTimeToken", "Session", "User" CASCADE');
+  await prisma.$executeRawUnsafe('TRUNCATE "AuditLog", "OneTimeToken", "Session", "ContractGroupMember", "ContractGroupSite", "ContractGroup", "Site", "CustomFieldDefinition", "XeroConnection", "XeroOAuthState", "User" CASCADE');
 }
 
-export async function createUser(prisma: PrismaClient, email: string, role: Role, extra: Partial<{ status: 'ACTIVE' | 'INVITED' | 'SUSPENDED' }> = {}) {
+let cachedHash: string | undefined;
+export async function createUser(
+  prisma: PrismaClient,
+  email: string,
+  role: Role,
+  extra: Partial<{ status: 'ACTIVE' | 'INVITED' | 'SUSPENDED'; customFields: Record<string, unknown>; employmentType: 'FULL_TIME' | 'PART_TIME' | 'CASUAL' | 'CONTRACTOR' }> = {},
+) {
+  cachedHash ??= await hashPassword(PASSWORD);
   return prisma.user.create({
     data: {
       email,
@@ -27,9 +34,16 @@ export async function createUser(prisma: PrismaClient, email: string, role: Role
       lastName: 'Test',
       role,
       status: extra.status ?? 'ACTIVE',
-      passwordHash: await hashPassword(PASSWORD),
+      passwordHash: cachedHash,
+      customFields: (extra.customFields ?? {}) as object,
+      employmentType: extra.employmentType,
     },
   });
+}
+
+export async function signIn(http: () => ReturnType<typeof request>, email: string): Promise<string> {
+  const res = await http().post('/api/auth/login').send({ email, password: PASSWORD }).expect(200);
+  return res.body.accessToken as string;
 }
 
 /** Signs in a manager and turns on two-factor, returning a fully-verified access token. */

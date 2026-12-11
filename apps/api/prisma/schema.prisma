@@ -1,5 +1,6 @@
 // Enviro Team Connect database design.
 // Stage 0: people who can log in, their sessions, one-time links, and the audit log.
+// Stage 1: staff details, custom fields, sites, contract groups and the Xero connection.
 
 generator client {
   provider = "prisma-client-js"
@@ -25,36 +26,81 @@ enum UserStatus {
   SUSPENDED
 }
 
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CASUAL
+  CONTRACTOR
+}
+
+enum SiteType {
+  PRIMARY_SCHOOL
+  HIGH_SCHOOL
+  COLLEGE
+  COMBINED_SCHOOL
+  EARLY_LEARNING
+  OFFICE
+  OTHER
+}
+
+enum ActiveStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum CustomFieldTarget {
+  STAFF
+  SITE
+}
+
+enum CustomFieldType {
+  TEXT
+  NUMBER
+  DATE
+  YES_NO
+  DROPDOWN
+}
+
 enum TokenPurpose {
   INVITE
   PASSWORD_RESET
 }
 
 model User {
-  id               String     @id @default(uuid()) @db.Uuid
-  email            String     @unique
+  id               String          @id @default(uuid()) @db.Uuid
+  email            String          @unique
   passwordHash     String?
   firstName        String
   lastName         String
   phone            String?
-  role             Role       @default(CLEANER)
-  status           UserStatus @default(INVITED)
+  role             Role            @default(CLEANER)
+  status           UserStatus      @default(INVITED)
   /// Two-factor secret, encrypted at rest (AES-256-GCM).
   mfaSecretEnc     String?
-  mfaEnabled       Boolean    @default(false)
+  mfaEnabled       Boolean         @default(false)
   /// Last accepted two-factor time step, so a code can't be used twice.
   mfaLastUsedStep  Int?
-  failedLoginCount Int        @default(0)
+  failedLoginCount Int             @default(0)
   lockedUntil      DateTime?
   lastLoginAt      DateTime?
-  /// Link to the matching employee in Xero Payroll (Stage 1).
-  xeroEmployeeId   String?    @unique
-  createdAt        DateTime   @default(now())
-  updatedAt        DateTime   @updatedAt
+  /// Link to the matching employee in Xero Payroll.
+  xeroEmployeeId   String?         @unique
+  xeroSyncedAt     DateTime?
+  jobTitle         String?
+  employmentType   EmploymentType?
+  startDate        DateTime?       @db.Date
+  endDate          DateTime?       @db.Date
+  /// Answers to the staff custom fields, keyed by field key.
+  customFields     Json            @default("{}")
+  notes            String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
 
-  sessions       Session[]
-  oneTimeTokens  OneTimeToken[]
-  auditEntries   AuditLog[]     @relation("AuditActor")
+  sessions         Session[]
+  oneTimeTokens    OneTimeToken[]
+  auditEntries     AuditLog[]            @relation("AuditActor")
+  groupMemberships ContractGroupMember[]
+  xeroConnections  XeroConnection[]
 
   @@index([role])
   @@index([status])
@@ -62,19 +108,19 @@ model User {
 
 /// A signed-in device. The refresh token itself is never stored, only its hash.
 model Session {
-  id           String    @id @default(uuid()) @db.Uuid
-  userId       String    @db.Uuid
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tokenHash    String    @unique
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash   String    @unique
   /// Every refresh rotates the token; reusing an old one revokes the whole family.
-  familyId     String    @db.Uuid
-  mfaVerified  Boolean   @default(false)
-  userAgent    String?
-  ip           String?
-  expiresAt    DateTime
-  revokedAt    DateTime?
-  createdAt    DateTime  @default(now())
-  lastUsedAt   DateTime  @default(now())
+  familyId    String    @db.Uuid
+  mfaVerified Boolean   @default(false)
+  userAgent   String?
+  ip          String?
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  lastUsedAt  DateTime  @default(now())
 
   @@index([userId])
   @@index([familyId])
@@ -109,4 +155,123 @@ model AuditLog {
   @@index([createdAt])
   @@index([actorId])
   @@index([entityType, entityId])
+}
+
+/// Extra questions you can add to staff or site records (for example "Working with Vulnerable People card number").
+model CustomFieldDefinition {
+  id        String            @id @default(uuid()) @db.Uuid
+  target    CustomFieldTarget
+  /// Stable machine name, e.g. "wwvp_number". Never changes once created.
+  key       String
+  label     String
+  type      CustomFieldType
+  /// Choices for dropdown fields.
+  options   String[]          @default([])
+  required  Boolean           @default(false)
+  helpText  String?
+  sortOrder Int               @default(0)
+  archived  Boolean           @default(false)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@unique([target, key])
+}
+
+/// A place Enviro cleans: a school, early learning centre, office and so on.
+model Site {
+  id              String       @id @default(uuid()) @db.Uuid
+  name            String
+  /// Short internal code, e.g. "BEL-PS".
+  code            String?      @unique
+  type            SiteType     @default(OTHER)
+  status          ActiveStatus @default(ACTIVE)
+  addressLine     String
+  suburb          String
+  state           String       @default("ACT")
+  postcode        String
+  latitude        Float?
+  longitude       Float?
+  /// Staff can only clock on within this many metres of the site's pin.
+  geofenceRadiusM Int          @default(150)
+  contactName     String?
+  contactPhone    String?
+  contactEmail    String?
+  /// Where to park, which gate, where the cleaner's room is. Never put alarm codes here.
+  accessNotes     String?
+  notes           String?
+  customFields    Json         @default("{}")
+  xeroContactId   String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  groups ContractGroupSite[]
+
+  @@index([status])
+  @@index([name])
+}
+
+/// A "smart group": usually one per contract. Holds its sites, its staff and the client's contacts.
+model ContractGroup {
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String       @unique
+  description String?
+  clientName  String?
+  /// Colour used on rosters and maps (hex).
+  colour      String       @default("#396032")
+  status      ActiveStatus @default(ACTIVE)
+  /// Optional automatic membership rules. Anyone matching every rule is a member.
+  rules       Json         @default("[]")
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  sites   ContractGroupSite[]
+  members ContractGroupMember[]
+}
+
+model ContractGroupSite {
+  groupId String        @db.Uuid
+  group   ContractGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  siteId  String        @db.Uuid
+  site    Site          @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  addedAt DateTime      @default(now())
+
+  @@id([groupId, siteId])
+  @@index([siteId])
+}
+
+/// People added to a group by hand. People who match the group's rules are worked out automatically.
+model ContractGroupMember {
+  groupId String        @db.Uuid
+  group   ContractGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId  String        @db.Uuid
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  addedAt DateTime      @default(now())
+
+  @@id([groupId, userId])
+  @@index([userId])
+}
+
+/// The app's own link to Xero. Tokens are encrypted at rest.
+model XeroConnection {
+  id              String    @id @default(uuid()) @db.Uuid
+  tenantId        String    @unique
+  tenantName      String
+  accessTokenEnc  String
+  refreshTokenEnc String
+  expiresAt       DateTime
+  scopes          String
+  connectedById   String?   @db.Uuid
+  connectedBy     User?     @relation(fields: [connectedById], references: [id], onDelete: SetNull)
+  lastSyncAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+/// Short-lived record of a "Connect to Xero" attempt, to stop forged sign-in returns.
+model XeroOAuthState {
+  state        String   @id
+  userId       String   @db.Uuid
+  codeVerifier String
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
 }

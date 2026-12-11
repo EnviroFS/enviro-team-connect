@@ -8,7 +8,6 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
 const ROADMAP = [
-  { stage: 1, title: 'People and sites', text: 'Import staff from Xero, set up 100 sites with GPS boundaries, and group them by contract.' },
   { stage: 2, title: 'Rostering and GPS time clock', text: 'Build rosters, clock on at the site, approve timesheets and send hours to Xero.' },
   { stage: 3, title: 'Checklists, forms and inspections', text: 'Digital cleaning checklists with photos, custom forms, scored quality inspections.' },
   { stage: 4, title: 'Messaging and calling', text: 'Team chat per contract group, announcements and in-app calls.' },
