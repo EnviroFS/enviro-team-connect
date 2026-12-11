@@ -17,11 +17,18 @@ import { RosterService } from './roster.service';
 
 const MANAGERS = ['OWNER', 'ADMIN', 'SUPERVISOR'] as const;
 const STAFF = ['OWNER', 'ADMIN', 'SUPERVISOR', 'TEAM_LEADER', 'CLEANER'] as const;
+const optionsQuery = z.object({ groupId: z.string().uuid().optional() });
 const myRange = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
 
 @Controller()
 export class RosterController {
   constructor(private readonly roster: RosterService) {}
+
+  @Get('roster/options')
+  @Roles(...MANAGERS)
+  options(@CurrentAuth() auth: AuthContext, @Query(new ZodPipe(optionsQuery)) q: z.infer<typeof optionsQuery>) {
+    return this.roster.options(auth, q.groupId);
+  }
 
   @Get('shifts')
   @Roles(...MANAGERS)

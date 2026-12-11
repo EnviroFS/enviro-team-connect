@@ -136,6 +136,12 @@ describe('Rostering, clocking on and timesheets', () => {
       const mon = nextMonday();
       await http().post('/api/shifts').set(as(accessToken)).send({ siteId: site.id, date: mon, startTime: '09:00', endTime: '10:00' }).expect(201);
       await http().post('/api/shifts').set(as(accessToken)).send({ siteId: other.id, date: mon, startTime: '09:00', endTime: '10:00' }).expect(404);
+      const opts = (await http().get('/api/roster/options').set(as(accessToken)).expect(200)).body;
+      expect(opts.sites.map((s: { id: string }) => s.id)).toEqual([site.id]);
+      expect(opts.groups).toHaveLength(1);
+      expect(opts.people.map((p: { name: string }) => p.name).sort()).toEqual(['cleaner Test', 'sup Test']);
+      const all = (await http().get('/api/roster/options').set(as(owner)).expect(200)).body;
+      expect(all.sites).toHaveLength(2);
     });
   });
 
@@ -154,7 +160,7 @@ describe('Rostering, clocking on and timesheets', () => {
 
       const refused = await http().post('/api/clock/in').set(as(cleaner)).send({ siteId: site.id, position: farAway }).expect(403);
       expect(refused.body.code).toBe('OUTSIDE_BOUNDARY');
-      expect(refused.body.message).toMatch(/You're about 1\d{3} m from Belconnen Primary School/);
+      expect(refused.body.message).toMatch(/You're about 1\.1 km from Belconnen Primary School/);
       expect(await prisma.auditLog.count({ where: { action: 'clock.in_refused' } })).toBe(1);
 
       // A poor GPS fix gets a little leeway, but only up to 30 m.
@@ -165,6 +171,15 @@ describe('Rostering, clocking on and timesheets', () => {
       const entry = await prisma.timeEntry.findFirstOrThrow();
       expect(entry.shiftId).toBe(shift.id);
       await http().post('/api/clock/in').set(as(cleaner)).send({ siteId: site.id, position: onSite }).expect(409);
+    });
+
+    it('stops people clocking on well before a shift that starts later today', async () => {
+      const startsAt = new Date(Date.now() + 45 * 60_000);
+      if (dateKey(startsAt) !== dateKey(new Date())) return; // too close to midnight to test
+      await prisma.shift.create({ data: { siteId: site.id, userId: cleanerId, startsAt, endsAt: new Date(startsAt.getTime() + 3_600_000), status: 'PUBLISHED' } });
+      const res = await http().post('/api/clock/in').set(as(cleaner)).send({ siteId: site.id, position: onSite }).expect(400);
+      expect(res.body.code).toBe('TOO_EARLY');
+      expect(res.body.message).toMatch(/You can clock on from \d{1,2}:\d{2} [ap]m/);
     });
 
     it('refuses sites the person is not set up for', async () => {

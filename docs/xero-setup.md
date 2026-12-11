@@ -58,3 +58,15 @@ Untick anyone you don't want, then click **Import**. Run it again any time; it o
   (used from Stage 2 to send approved hours).
 - It never reads or stores bank details, tax file numbers or pay rates.
 - Keys are stored encrypted. The Owner can disconnect at any time under **Settings → Xero**.
+
+## Sending approved hours to Xero (Stage 2)
+
+1. In **Settings, Xero**, choose which Xero pay item to use for ordinary hours, and (optionally) Saturday, Sunday and
+   public holiday hours. Penalty rates come from how each pay item is set up in Xero.
+2. Check **Settings, Public holidays** has the ACT days (one button adds them).
+3. Make sure each person is linked to their Xero employee (the staff import does this).
+4. In **Timesheets**, approve the hours, then press **Send to Xero** and pick the pay calendar and period.
+
+Hours go onto each person's **draft** timesheet for that pay period. Nothing is paid until you approve the pay run in
+Xero. Each record is only ever sent once, and records that have been sent are locked in Enviro Team Connect.
+Hours are counted on the day the person clocked on. Overtime rules are not worked out yet; do those in Xero for now.

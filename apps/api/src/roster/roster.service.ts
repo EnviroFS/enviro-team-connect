@@ -11,6 +11,7 @@ import {
   timeKey,
   zonedToUtc,
   type CopyWeekResult,
+  type RosterOptions,
   type Shift,
   type ShiftInput,
   type ShiftUpdateInput,
@@ -66,6 +67,40 @@ export class RosterService {
       status: r.status,
       seriesId: r.seriesId,
       clashes,
+    };
+  }
+
+  /** Groups, sites and people for the roster board. Supervisors see their own groups only. */
+  async options(auth: AuthContext, groupId?: string): Promise<RosterOptions> {
+    const visible = await this.groups.visibleGroupIds(auth);
+    const groups = await this.prisma.contractGroup.findMany({
+      where: { status: 'ACTIVE', ...(visible ? { id: { in: visible } } : {}) },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true, colour: true },
+    });
+    const sites = await this.prisma.site.findMany({
+      where: { AND: [{ status: 'ACTIVE' }, await this.siteScope(auth, groupId)] },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true, suburb: true, groups: { select: { group: { select: { colour: true } } }, take: 1 } },
+    });
+    const groupIds = groupId ? [groupId] : visible;
+    let people: { id: string; firstName: string; lastName: string; role: string }[];
+    if (groupIds) {
+      const members = await this.groups.effectiveMembers(groupIds);
+      const seen = new Map<string, { id: string; firstName: string; lastName: string; role: string }>();
+      for (const list of members.values()) for (const m of list) if (m.role !== 'CLIENT' && m.status !== 'SUSPENDED') seen.set(m.id, m);
+      people = [...seen.values()];
+    } else {
+      people = await this.prisma.user.findMany({
+        where: { role: { not: 'CLIENT' }, status: { not: 'SUSPENDED' } },
+        select: { id: true, firstName: true, lastName: true, role: true },
+      });
+    }
+    people.sort((a, b) => a.firstName.localeCompare(b.firstName) || a.lastName.localeCompare(b.lastName));
+    return {
+      groups,
+      sites: sites.map((s) => ({ id: s.id, name: s.name, suburb: s.suburb, colour: s.groups[0]?.group.colour ?? null })),
+      people: people.map((p) => ({ id: p.id, name: `${p.firstName} ${p.lastName}`, role: p.role })),
     };
   }
 

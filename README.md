@@ -54,6 +54,8 @@ pnpm --filter @enviro/api db:migrate
 
 # 5. Create the first Owner account
 OWNER_EMAIL=you@example.com OWNER_FIRST_NAME=First OWNER_LAST_NAME=Last pnpm --filter @enviro/api seed:owner
+#    …or, on an empty test database, fill it with made-up demo staff, sites and a roster:
+#    pnpm --filter @enviro/api build && DEMO_PASSWORD=choose-one pnpm --filter @enviro/api seed:demo
 
 # 6. Run the server and the dashboard (two terminals)
 pnpm dev:api     # http://localhost:4000/api

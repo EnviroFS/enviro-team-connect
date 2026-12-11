@@ -78,3 +78,10 @@ export interface CopyWeekResult {
   created: number;
   skipped: number;
 }
+
+/** What the roster board needs to fill its pickers. */
+export interface RosterOptions {
+  groups: { id: string; name: string; colour: string }[];
+  sites: { id: string; name: string; suburb: string; colour: string | null }[];
+  people: { id: string; name: string; role: string }[];
+}

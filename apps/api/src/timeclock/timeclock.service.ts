@@ -6,6 +6,7 @@ import {
   EARLY_CLOCK_IN_MINUTES,
   GPS_TOLERANCE_M,
   startOfDay,
+  timeKey,
   type ClockSite,
   type ClockStatus,
   type MyShift,
@@ -30,6 +31,16 @@ function clockSite(s: Site): ClockSite {
 }
 
 /** How far the phone is from the site, and whether that counts as "on site". */
+function clock12(d: Date): string {
+  const [h, m] = timeKey(d).split(':').map(Number) as [number, number];
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+}
+
+/** "180 m" or "1.4 km". */
+function farness(m: number): string {
+  return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`;
+}
+
 export function checkBoundary(site: Pick<Site, 'latitude' | 'longitude' | 'geofenceRadiusM'>, pos: Position) {
   if (site.latitude == null || site.longitude == null) return { distance: null, inside: false };
   const distance = distanceMetres(site.latitude, site.longitude, pos.lat, pos.lng);
@@ -132,7 +143,7 @@ export class TimeclockService {
       throw new ForbiddenException({
         statusCode: 403,
         code: 'OUTSIDE_BOUNDARY',
-        message: `You're about ${check.distance} m from ${site.name}. You need to be on site to clock on.`,
+        message: `You're about ${farness(check.distance ?? 0)} from ${site.name}. You need to be on site to clock on.`,
       });
     }
 
@@ -151,6 +162,21 @@ export class TimeclockService {
       orderBy: { startsAt: 'asc' },
     });
     if (input.shiftId && !shift) throw new BadRequestException(`You can clock on from ${EARLY_CLOCK_IN_MINUTES} minutes before your shift starts.`);
+    if (!shift) {
+      // Rostered here later today? Then it's too early: stops paid time building up before the shift.
+      const later = await this.prisma.shift.findFirst({
+        where: { userId: auth.userId, siteId: site.id, status: 'PUBLISHED', startsAt: { gt: now, lt: startOfDay(addDays(dateKey(now), 1)) } },
+        orderBy: { startsAt: 'asc' },
+      });
+      if (later) {
+        const from = new Date(later.startsAt.getTime() - EARLY_CLOCK_IN_MINUTES * 60_000);
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'TOO_EARLY',
+          message: `Your shift here starts at ${clock12(later.startsAt)}. You can clock on from ${clock12(from)}.`,
+        });
+      }
+    }
     if (shift) shiftId = shift.id;
 
     const entry = await this.prisma.timeEntry.create({
