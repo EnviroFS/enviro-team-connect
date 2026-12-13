@@ -19,6 +19,8 @@ const envSchema = z.object({
   XERO_API_URL: z.string().url().default('https://api.xero.com'),
   /** Where checklist photos and signatures are kept. Swap for Amazon S3 (Sydney) when hosting is set up. */
   UPLOAD_DIR: z.string().min(1).default('./uploads'),
+  /** Largest training video accepted, in megabytes. */
+  TRAINING_VIDEO_MAX_MB: z.coerce.number().int().positive().max(10_240).default(1024),
   COOKIE_SECURE: z
     .string()
     .optional()

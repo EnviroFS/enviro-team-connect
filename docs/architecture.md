@@ -93,3 +93,23 @@ last active Owner can't be demoted or suspended.
 - **Calling** uses `tel:` links (`telLink` in `packages/shared/src/messages.ts`), which open the phone's own dialler.
   Phone numbers are only sent to people allowed to see them (`canSeePhoneNumber`): managers see everyone's,
   cleaners see managers' only. In-app voice/video calling (WebRTC via a provider such as Twilio or LiveKit) is a later add-on.
+
+## Training and coaching
+
+- **Courses → lessons → quiz.** `TrainingCourse` holds who must do it (everyone, roles, contract groups via
+  `TrainingCourseGroup`, named people via `TrainingCourseUser`) and an optional due date. Group membership is
+  worked out live with `GroupsService.effectiveMembers`, so people who join a group later get the course too.
+  Lessons hold a video, written steps (one per line) and quiz questions as JSON, checked by
+  `packages/shared/src/training.ts`.
+- **Quiz answers never leave the server.** Staff get questions without the right answer; the server marks them
+  and a lesson only counts as done when every answer is right. `TrainingLessonCompletion` is the training record.
+  Courses that staff have started can't be deleted, only archived. Managers previewing drafts aren't recorded.
+- **Videos.** Either a YouTube / Vimeo link (shown through the privacy-friendly player address) or an uploaded
+  file. Uploads go to `PUT /api/training/lessons/:id/video` as the raw request body, streamed straight to
+  `FileStorageService` (never held in memory), checked by their first bytes (MP4, MOV or WebM), and capped at
+  `TRAINING_VIDEO_MAX_MB` (1 GB by default).
+- **Playback.** A video player can't send the sign-in header, so `GET /api/training/lessons/:id/video-link` gives a
+  signed link that works for one person and one video for 6 hours. `GET /api/training/videos/:id` supports range
+  requests so phones only download what they watch and staff can skip ahead.
+- **Hosting note.** Videos are large. When hosting is set up, keep them in Amazon S3 (Sydney) and ideally serve them
+  through CloudFront. For long videos, unlisted YouTube links avoid storage and data costs altogether.

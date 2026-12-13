@@ -13,6 +13,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { RosterModule } from './roster/roster.module';
 import { SitesModule } from './sites/sites.module';
 import { TimeclockModule } from './timeclock/timeclock.module';
+import { TrainingModule } from './training/training.module';
 import { TimesheetsModule } from './timesheets/timesheets.module';
 import { UsersModule } from './users/users.module';
 import { XeroModule } from './xero/xero.module';
@@ -35,6 +36,7 @@ import { XeroModule } from './xero/xero.module';
     TimeclockModule,
     TimesheetsModule,
     FormsModule,
+    TrainingModule,
     MessagesModule,
   ],
   controllers: [HealthController],

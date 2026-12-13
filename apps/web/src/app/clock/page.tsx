@@ -4,6 +4,7 @@ import { addDays, formatHours, type ClockStatus, type Position, type Shift } fro
 import { useCallback, useEffect, useState } from 'react';
 import { MyFormsCard } from '@/components/forms/MyFormsCard';
 import { StaffShell } from '@/components/StaffShell';
+import { MyTrainingCard } from '@/components/training/MyTrainingCard';
 import { Alert, Spinner } from '@/components/ui';
 import { api, ApiError, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -214,6 +215,8 @@ function Clock() {
       )}
 
       <MyFormsCard refresh={entry?.id ?? null} />
+
+      <MyTrainingCard />
 
       {open && open.length > 0 && (
         <section className="card p-5">
