@@ -19,6 +19,13 @@ const envSchema = z.object({
   XERO_API_URL: z.string().url().default('https://api.xero.com'),
   /** Where checklist photos and signatures are kept. Swap for Amazon S3 (Sydney) when hosting is set up. */
   UPLOAD_DIR: z.string().min(1).default('./uploads'),
+  /**
+   * Claude (Anthropic) API key for the manager assistant. Optional: the Owner can instead paste a key
+   * in Settings > Claude assistant. A key set here wins over the one in the app.
+   */
+  ANTHROPIC_API_KEY: z.string().optional().default(''),
+  /** Only for tests (a pretend Claude server). Leave blank. */
+  ANTHROPIC_BASE_URL: z.string().url().optional(),
   COOKIE_SECURE: z
     .string()
     .optional()

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AssistantModule } from './assistant/assistant.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { AuthGuard } from './common/auth.guard';
@@ -34,6 +35,7 @@ import { XeroModule } from './xero/xero.module';
     TimeclockModule,
     TimesheetsModule,
     FormsModule,
+    AssistantModule,
   ],
   controllers: [HealthController],
   providers: [
