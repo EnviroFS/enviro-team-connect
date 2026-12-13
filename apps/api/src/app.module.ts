@@ -10,6 +10,7 @@ import { FormsModule } from './forms/forms.module';
 import { GroupsModule } from './groups/groups.module';
 import { MessagesModule } from './messages/messages.module';
 import { HealthController } from './health.controller';
+import { PoliciesModule } from './policies/policies.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RosterModule } from './roster/roster.module';
 import { SitesModule } from './sites/sites.module';
@@ -39,6 +40,7 @@ import { XeroModule } from './xero/xero.module';
     FormsModule,
     TrainingModule,
     MessagesModule,
+    PoliciesModule,
     AssistantModule,
   ],
   controllers: [HealthController],

@@ -192,6 +192,39 @@ describe('Claude assistant', () => {
       expect(usage.costUsd).toBeCloseTo(0.018, 6);
     });
 
+    it('includes unread messages, unconfirmed announcements, overdue training and overdue policies', async () => {
+      await setUp();
+      const { cleaner, group } = await world();
+      const long = new Date(Date.now() - 5 * 86_400_000);
+      // A direct message from Mia the owner hasn't read.
+      const chat = await prisma.conversation.create({ data: { kind: 'DIRECT', directKey: [ownerId, cleaner.id].sort().join(':'), lastMessageAt: new Date() } });
+      await prisma.conversationMember.createMany({ data: [{ conversationId: chat.id, userId: ownerId, lastReadAt: long }, { conversationId: chat.id, userId: cleaner.id }] });
+      await prisma.message.create({ data: { conversationId: chat.id, senderId: cleaner.id, body: 'My car broke down, can someone cover Gold Creek?' } });
+      // An announcement the owner sent five days ago that Mia hasn't confirmed.
+      await prisma.announcement.create({ data: { title: 'New sign-in book', body: 'Sign in every visit.', requiresAck: true, allStaff: true, createdById: ownerId, createdAt: long } });
+      // Required training that was due yesterday.
+      const course = await prisma.trainingCourse.create({
+        data: { title: 'Chemical safety', status: 'PUBLISHED', dueDate: new Date(`${addDays(dateKey(new Date()), -1)}T00:00:00Z`), requiredGroups: { create: { groupId: group.id } }, lessons: { create: { position: 1, title: 'Labels' } } },
+      });
+      // A policy Mia should have accepted three days ago.
+      const policy = await prisma.policyDocument.create({ data: { title: 'Child safe code of conduct', category: 'POLICY' } });
+      const version = await prisma.policyVersion.create({ data: { documentId: policy.id, number: 1, body: 'Text', sentAt: long } });
+      await prisma.policySignoff.create({ data: { versionId: version.id, userId: cleaner.id, dueAt: new Date(Date.now() - 3 * 86_400_000) } });
+
+      fake.state.replies.push({ content: [{ type: 'text', text: 'Summary.' }] });
+      const res = await http().get('/api/assistant/brief').set(as(owner)).expect(200);
+      const items = res.body.facts.items as { category: string; title: string; detail: string; link: string }[];
+      expect(items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ category: 'COMMUNICATION', title: '1 unread message from mia Test', link: `/messages?chat=${chat.id}` }),
+          expect.objectContaining({ category: 'COMMUNICATION', title: expect.stringMatching(/staff haven't confirmed "New sign-in book"$/) }),
+          expect.objectContaining({ category: 'TRAINING', severity: 'HIGH', title: '2 people are overdue on "Chemical safety"', link: `/training/${course.id}` }),
+          expect.objectContaining({ category: 'POLICIES', title: '1 person hasn\'t accepted "Child safe code of conduct"', detail: expect.stringContaining('mia Test') }),
+        ]),
+      );
+      expect(items.find((i) => i.category === 'COMMUNICATION')!.detail).toContain('My car broke down');
+    });
+
     it('only shows supervisors their own contract groups', async () => {
       await setUp();
       const { cleaner, other, sup } = await world();

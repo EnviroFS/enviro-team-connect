@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
-import { json, urlencoded } from 'express';
+import { json, raw, urlencoded } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { loadConfig } from './config';
@@ -16,6 +16,8 @@ export async function createApp(): Promise<INestApplication> {
   });
   // Photos from phones are sent as text, so only the upload routes accept large bodies.
   app.use(/^\/api\/(submissions\/[^/]+\/attachments|chats\/[^/]+\/messages)$/, json({ limit: '5mb' }));
+  // Policy documents are uploaded as raw file bytes (up to 20 MB) to this one route.
+  app.use(/^\/api\/policies\/[^/]+\/draft\/file$/, raw({ type: 'application/octet-stream', limit: '21mb' }));
   app.use(json({ limit: '1mb' }));
   app.use(urlencoded({ extended: false, limit: '1mb' }));
   // Behind a load balancer in production: trust its record of the visitor's address.

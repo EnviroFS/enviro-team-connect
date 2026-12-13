@@ -3,10 +3,14 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { DRAFT_KINDS, FORM_KINDS, ROLES, ROLE_LABELS, addDays, dateKey, isIssue, itemIndex, startOfDay, timeKey, type Answers, type Draft, type FormSection } from '@enviro/shared';
 import { z } from 'zod';
+import type { AuthContext } from '../common/decorators';
+import { AnnouncementsService } from '../messages/announcements.service';
+import { ChatsService } from '../messages/chats.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { TrainingService } from '../training/training.service';
 import { workedHours } from '../timesheets/hours';
 import { BriefFactsService, LATE_MINUTES } from './brief-facts.service';
-import { siteFilter, type Scope } from './scope.service';
+import { siteFilter, staffFilter, type Scope } from './scope.service';
 
 const MAX_ROWS = 300;
 /** A lookup can cover at most this many days, so answers stay quick and cheap. */
@@ -45,12 +49,15 @@ export class ChatTools {
   constructor(
     private readonly prisma: PrismaService,
     private readonly facts: BriefFactsService,
+    private readonly training: TrainingService,
+    private readonly announcements: AnnouncementsService,
+    private readonly chats: ChatsService,
   ) {
     this.tools = {
       get_attention_items: {
         definition: tool(
           'get_attention_items',
-          "Everything that currently needs a manager's follow-up, worked out from the records: missed or late clock-ons, people still clocked on, open shifts, unpublished roster, timesheets waiting for approval, failed inspections, checklist problems, cleans without a checklist, unaccepted invitations. The same list as the daily brief. Use it for 'what needs my attention' questions.",
+          "Everything that currently needs a manager's follow-up, worked out from the records: missed or late clock-ons, people still clocked on, open shifts, unpublished roster, timesheets waiting for approval, failed inspections, checklist problems, cleans without a checklist, unaccepted invitations, the manager's unread messages, announcements not yet confirmed, overdue training and overdue policy sign-offs. The same list as the daily brief. Use it for 'what needs my attention' questions.",
           {},
         ),
         input: z.object({}),
@@ -112,6 +119,34 @@ export class ChatTools {
         input: z.object({ from: dateStr, to: dateStr, kind: z.enum(FORM_KINDS).nullable(), siteId: idOrNull, problemsOnly: z.boolean() }),
         label: (i: { from: string; to: string }) => `Looked at checklists and inspections ${range(i.from, i.to)}`,
         run: (scope, i: Range & { kind: (typeof FORM_KINDS)[number] | null; siteId: string | null; problemsOnly: boolean }) => this.forms(scope, i),
+      },
+      get_training_status: {
+        definition: tool('get_training_status', 'Training courses with due dates and progress. With a courseId, lists each required person and whether they have finished, are in progress, not started or overdue.', {
+          courseId: { type: ['string', 'null'], description: 'A course id from a previous call, or null for the list of courses' },
+        }),
+        input: z.object({ courseId: idOrNull }),
+        label: () => 'Looked at training progress',
+        run: (scope, i: { courseId: string | null }) => this.trainingStatus(scope, i.courseId),
+      },
+      get_policy_status: {
+        definition: tool('get_policy_status', 'Company policies and procedures sent to staff, with who has and has not accepted the current version and who is overdue.', {
+          search: nullableString('Part of a policy title, or null for all'),
+        }),
+        input: z.object({ search: z.string().max(100).nullable() }),
+        label: () => 'Looked at policy sign-offs',
+        run: (scope, i: { search: string | null }) => this.policyStatus(scope, i.search),
+      },
+      get_announcements: {
+        definition: tool('get_announcements', 'Recent announcements (newest first) with how many staff have seen and confirmed each one.', {}),
+        input: z.object({}),
+        label: () => 'Looked at announcements',
+        run: (scope) => this.announcementStatus(scope),
+      },
+      get_my_unread_messages: {
+        definition: tool('get_my_unread_messages', "The manager's own chats with unread messages, with the latest message in each.", {}),
+        input: z.object({}),
+        label: () => 'Checked your unread messages',
+        run: (scope) => this.unread(scope),
       },
       [PREPARE_DRAFT]: {
         definition: tool(PREPARE_DRAFT, 'Show the manager a ready-to-send draft (announcement, chat message or client email) with copy and send buttons. The manager checks it and sends it themselves. Use this whenever you write a message for them.', {
@@ -309,6 +344,68 @@ export class ChatTools {
         problems,
       };
     });
+  }
+
+  private auth(scope: Scope): AuthContext {
+    return { userId: scope.userId, role: scope.role, sessionId: '', mfaVerified: true };
+  }
+
+  private async trainingStatus(scope: Scope, courseId: string | null) {
+    if (courseId) {
+      const p = await this.training.progress(this.auth(scope), courseId);
+      return { dueDate: p.dueDate, lessonCount: p.lessonCount, people: p.people.map((x) => ({ name: `${x.user.firstName} ${x.user.lastName}`, required: x.required, status: x.status, lessonsDone: x.lessonsDone })) };
+    }
+    return (await this.training.list())
+      .filter((c) => c.status === 'PUBLISHED')
+      .map((c) => ({ id: c.id, title: c.title, category: c.category, dueDate: c.dueDate, requiredCount: c.requiredCount, completedCount: c.completedCount, overdueCount: c.overdueCount, note: scope.all ? undefined : 'Counts are company-wide; pass courseId for your own staff' }));
+  }
+
+  private async policyStatus(scope: Scope, search: string | null) {
+    const docs = await this.prisma.policyDocument.findMany({
+      where: { status: 'ACTIVE', ...(search ? { title: { contains: search, mode: 'insensitive' } } : {}) },
+      take: 50,
+      include: {
+        versions: {
+          where: { sentAt: { not: null } },
+          orderBy: { number: 'desc' },
+          take: 1,
+          include: { signoffs: { where: { supersededAt: null, ...staffFilter(scope) }, include: { user: { select: { firstName: true, lastName: true } } } } },
+        },
+      },
+    });
+    const now = Date.now();
+    return docs.map((d) => {
+      const v = d.versions[0];
+      const rows = v?.signoffs ?? [];
+      const notAccepted = rows.filter((r) => !r.acceptedAt);
+      return {
+        policy: d.title,
+        category: d.category,
+        version: v?.number ?? null,
+        sent: v?.sentAt ? dateKey(v.sentAt) : null,
+        sentTo: rows.length,
+        accepted: rows.length - notAccepted.length,
+        notAcceptedYet: notAccepted.map((r) => ({ name: `${r.user.firstName} ${r.user.lastName}`, due: dateKey(r.dueAt), overdue: r.dueAt.getTime() < now, opened: !!r.viewedAt })),
+        appPage: `/policies/${d.id}`,
+      };
+    });
+  }
+
+  private async announcementStatus(scope: Scope) {
+    const list = await this.announcements.list(this.auth(scope));
+    return list.slice(0, 30).map((a) => ({
+      title: a.title,
+      sent: dateKey(new Date(a.createdAt)),
+      by: `${a.createdBy.firstName} ${a.createdBy.lastName}`,
+      mustConfirm: a.requiresAck,
+      to: a.allStaff ? 'All staff' : a.groups.map((g) => g.name).join(', '),
+      stats: a.stats,
+    }));
+  }
+
+  private async unread(scope: Scope) {
+    const chats = await this.chats.list(this.auth(scope));
+    return chats.filter((c) => c.unread > 0).map((c) => ({ chat: c.title, kind: c.kind, unread: c.unread, latest: c.lastMessage ? { from: c.lastMessage.senderName, text: c.lastMessage.preview, at: c.lastMessage.at } : null }));
   }
 }
 

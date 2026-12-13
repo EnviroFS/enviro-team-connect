@@ -17,7 +17,7 @@ import { AnnouncementsService } from '../messages/announcements.service';
 import { ChatsService } from '../messages/chats.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TrainingService } from '../training/training.service';
-import { siteFilter, type Scope } from './scope.service';
+import { siteFilter, staffFilter, type Scope } from './scope.service';
 
 /** Clocking on more than this many minutes after the shift starts counts as late. */
 export const LATE_MINUTES = 15;
@@ -56,6 +56,7 @@ export class BriefFactsService {
     const auth: AuthContext = { userId: scope.userId, role: scope.role, sessionId: '', mfaVerified: true };
     await this.communication(auth, now, items);
     await this.trainingDue(auth, today, items);
+    await this.policies(scope, now, items);
 
     const order = { HIGH: 0, MEDIUM: 1, LOW: 2 };
     items.sort((a, b) => order[a.severity] - order[b.severity]);
@@ -338,6 +339,33 @@ export class BriefFactsService {
           : `"${c.title}" is due ${shortDate(c.dueDate!)} and ${behind.length} ${behind.length === 1 ? 'person hasn\'t' : 'people haven\'t'} finished`,
         detail: `${overdue ? `Was due ${shortDate(c.dueDate!)}. ` : ''}${names.join(', ')}${behind.length > names.length ? ` and ${behind.length - names.length} more` : ''}.`,
         link: `/training/${c.id}`,
+      });
+    }
+  }
+
+  /** Policies staff haven't accepted by the due date (only the current version of active policies). */
+  private async policies(scope: Scope, now: Date, items: AttentionItem[]) {
+    const overdue = await this.prisma.policySignoff.findMany({
+      where: { acceptedAt: null, supersededAt: null, dueAt: { lt: now }, version: { document: { status: 'ACTIVE' } }, user: { status: 'ACTIVE' }, ...staffFilter(scope) },
+      select: { dueAt: true, user: { select: { firstName: true, lastName: true } }, version: { select: { document: { select: { id: true, title: true } } } } },
+      orderBy: { dueAt: 'asc' },
+    });
+    const byDoc = new Map<string, { title: string; people: string[]; oldest: Date }>();
+    for (const o of overdue) {
+      const d = o.version.document;
+      const entry = byDoc.get(d.id) ?? { title: d.title, people: [], oldest: o.dueAt };
+      entry.people.push(name(o.user));
+      byDoc.set(d.id, entry);
+    }
+    for (const [id, d] of [...byDoc.entries()].slice(0, MAX_PER_KIND)) {
+      const shown = d.people.slice(0, 6);
+      const days = Math.floor((now.getTime() - d.oldest.getTime()) / 86_400_000);
+      items.push({
+        category: 'POLICIES',
+        severity: days >= 7 ? 'HIGH' : 'MEDIUM',
+        title: `${d.people.length} ${d.people.length === 1 ? 'person hasn\'t' : 'people haven\'t'} accepted "${d.title}"`,
+        detail: `Overdue${days >= 1 ? ` by up to ${days} day${days === 1 ? '' : 's'}` : ''}: ${shown.join(', ')}${d.people.length > shown.length ? ` and ${d.people.length - shown.length} more` : ''}.`,
+        link: `/policies/${id}`,
       });
     }
   }

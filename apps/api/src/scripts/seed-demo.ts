@@ -200,6 +200,77 @@ async function main() {
         },
       });
     }
+    // Policies: a code of conduct everyone has mostly accepted, and a chemical procedure just sent to cleaners.
+    const allStaff = [sup, ...cleaners];
+    const day = 86_400_000;
+    const now = Date.now();
+    const conduct = await prisma.policyDocument.create({
+      data: {
+        title: 'Code of Conduct',
+        category: 'POLICY',
+        description: 'How we behave on school and early learning sites, including child safety.',
+        audience: { everyone: true, roles: [], groupIds: [], userIds: [] },
+        dueDays: 14,
+        versions: {
+          create: {
+            number: 1,
+            sentAt: new Date(now - 10 * day),
+            body:
+              'Enviro staff work in schools and early learning centres. Children, families and school staff trust us to be safe, honest and respectful.\n\n' +
+              'Always wear your Enviro uniform and ID badge on site. Sign in at the front office when you arrive.\n\n' +
+              'Never be alone with a child. If a child approaches you, stay polite, stay in view of other adults and let a staff member know.\n\n' +
+              'Report any hazard, damage or incident to your supervisor the same day.',
+          },
+        },
+      },
+      include: { versions: true },
+    });
+    for (const [i, u] of allStaff.entries()) {
+      const sentAt = new Date(now - 10 * day);
+      const accepted = i < 7;
+      await prisma.policySignoff.create({
+        data: {
+          versionId: conduct.versions[0]!.id,
+          userId: u.id,
+          sentAt,
+          dueAt: new Date(sentAt.getTime() + 14 * day),
+          viewedAt: i < 8 ? new Date(sentAt.getTime() + (i + 1) * 3_600_000) : null,
+          acceptedAt: accepted ? new Date(sentAt.getTime() + (i + 1) * 3_700_000) : null,
+          signedName: accepted ? `${u.firstName} ${u.lastName}` : null,
+        },
+      });
+    }
+    const chem = await prisma.policyDocument.create({
+      data: {
+        title: 'Chemical Handling and Storage',
+        category: 'PROCEDURE',
+        description: 'Safe dilution, labelling and storage of cleaning chemicals.',
+        audience: { everyone: false, roles: ['CLEANER'], groupIds: [], userIds: [] },
+        dueDays: 7,
+        versions: {
+          create: {
+            number: 1,
+            sentAt: new Date(now - 9 * day),
+            body: 'Always read the safety data sheet before using a new chemical.\n\nWear gloves and eye protection when diluting. Never mix chemicals.\n\nStore chemicals in the locked cleaner’s room, never in children’s areas.',
+          },
+        },
+      },
+      include: { versions: true },
+    });
+    for (const [i, u] of cleaners.entries()) {
+      const sentAt = new Date(now - 9 * day);
+      await prisma.policySignoff.create({
+        data: {
+          versionId: chem.versions[0]!.id,
+          userId: u.id,
+          sentAt,
+          dueAt: new Date(sentAt.getTime() + 7 * day),
+          viewedAt: i < 6 ? new Date(sentAt.getTime() + day) : null,
+          acceptedAt: i < 5 && i !== 0 ? new Date(sentAt.getTime() + day + 600_000) : null,
+          signedName: i < 5 && i !== 0 ? `${u.firstName} ${u.lastName}` : null,
+        },
+      });
+    }
 
     // Training: the starter courses (videos are added by hand), who must do them, and some progress.
     const courses = [];
