@@ -5,6 +5,7 @@
 // Stage 3: checklists, inspections and custom forms (one form engine).
 // Stage 4: chats, direct messages and announcements.
 // Training: courses of video lessons with quizzes, who must do them, and who has.
+// Policies: company policies and procedures that staff read and accept.
 
 generator client {
   provider = "prisma-client-js"
@@ -114,6 +115,7 @@ model User {
   announcementReads AnnouncementRead[]
   trainingRequired  TrainingCourseUser[]
   lessonCompletions TrainingLessonCompletion[]
+  policySignoffs    PolicySignoff[]
 
   @@index([role])
   @@index([status])
@@ -716,4 +718,79 @@ model TrainingLessonCompletion {
 
   @@id([userId, lessonId])
   @@index([lessonId])
+}
+
+// ---------------- Policies and procedures: read and accept ----------------
+
+enum PolicyCategory {
+  POLICY
+  PROCEDURE
+  SAFETY
+  HANDBOOK
+  OTHER
+}
+
+/// A company policy or operating procedure that staff must read and accept.
+model PolicyDocument {
+  id          String         @id @default(uuid()) @db.Uuid
+  title       String
+  category    PolicyCategory
+  description String?
+  status      ActiveStatus   @default(ACTIVE)
+  /// Who must accept it: { everyone, roles, groupIds, userIds } (see packages/shared/src/policies.ts).
+  audience    Json           @default("{}")
+  /// Days staff have to accept once a version is sent.
+  dueDays     Int            @default(7)
+  createdById String?        @db.Uuid
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  versions PolicyVersion[]
+
+  @@index([status])
+}
+
+/// One version of a policy. A version with no sentAt is the draft being prepared. Sent versions never change.
+model PolicyVersion {
+  id            String         @id @default(uuid()) @db.Uuid
+  documentId    String         @db.Uuid
+  document      PolicyDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  number        Int
+  changeSummary String?
+  /// Optional written text shown in the app (as well as, or instead of, a file).
+  body          String?
+  fileName      String?
+  mimeType      String?
+  sizeBytes     Int?
+  storageKey    String?        @unique
+  sentAt        DateTime?
+  sentById      String?        @db.Uuid
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  signoffs PolicySignoff[]
+
+  @@unique([documentId, number])
+  @@index([documentId, sentAt])
+}
+
+/// One person's sign-off on one version: sent, opened, accepted (with the name they typed).
+model PolicySignoff {
+  id               String        @id @default(uuid()) @db.Uuid
+  versionId        String        @db.Uuid
+  version          PolicyVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  userId           String        @db.Uuid
+  user             User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  sentAt           DateTime      @default(now())
+  dueAt            DateTime
+  viewedAt         DateTime?
+  acceptedAt       DateTime?
+  signedName       String?
+  acceptIp         String?
+  acceptUserAgent  String?
+  /// Set when a newer version replaced this one before it was accepted.
+  supersededAt     DateTime?
+
+  @@unique([versionId, userId])
+  @@index([userId, acceptedAt])
 }

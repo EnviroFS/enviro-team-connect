@@ -3,6 +3,7 @@
 import type { Paginated, PublicUser } from '@enviro/shared';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { MyPoliciesCard } from '@/components/policies/MyPoliciesCard';
 import { PageHeader } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -33,6 +34,9 @@ export default function DashboardPage() {
   return (
     <>
       <PageHeader title={`${greeting()}, ${user?.firstName}`} description="Here's where Enviro Team Connect is up to." />
+      <div className="mb-6 max-w-xl empty:hidden">
+        <MyPoliciesCard />
+      </div>
 
       {canSeeStaff && (
         <div className="mb-8 grid gap-4 sm:grid-cols-3">

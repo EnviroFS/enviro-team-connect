@@ -13,3 +13,4 @@ export * from './forms-starter';
 export * from './training';
 export * from './training-starter';
 export * from './messages';
+export * from './policies';

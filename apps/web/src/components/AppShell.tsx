@@ -57,6 +57,10 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     ],
   },
   {
+    section: 'Compliance',
+    items: [{ label: 'Policies and procedures', href: '/policies', icon: '📘', roles: ['OWNER', 'ADMIN', 'SUPERVISOR'] }],
+  },
+  {
     section: 'People and sites',
     items: [
       { label: 'Staff', href: '/staff', icon: '👥', roles: ['OWNER', 'ADMIN', 'SUPERVISOR'] },
