@@ -14,6 +14,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { CustomFieldInputs } from '@/components/CustomFieldInputs';
 import { PersonPolicies } from '@/components/policies/PersonPolicies';
+import { ContactButtons } from '@/components/messages/ContactButtons';
 import { Alert, Badge, PageHeader, Spinner } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -75,9 +76,12 @@ export default function StaffProfilePage() {
         title={`${person.firstName} ${person.lastName}`}
         description={`${ROLE_LABELS[person.role]} · ${person.email}${person.phone ? ` · ${person.phone}` : ''}`}
         actions={
-          <Link href="/staff" className="btn-secondary">
-            ← All staff
-          </Link>
+          <>
+            <ContactButtons person={person} />
+            <Link href="/staff" className="btn-secondary">
+              ← All staff
+            </Link>
+          </>
         }
       />
       <div className="mb-4 space-y-2">

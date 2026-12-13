@@ -7,12 +7,14 @@ import { AuthGuard } from './common/auth.guard';
 import { CustomFieldsModule } from './custom-fields/custom-fields.module';
 import { FormsModule } from './forms/forms.module';
 import { GroupsModule } from './groups/groups.module';
+import { MessagesModule } from './messages/messages.module';
 import { HealthController } from './health.controller';
 import { PoliciesModule } from './policies/policies.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RosterModule } from './roster/roster.module';
 import { SitesModule } from './sites/sites.module';
 import { TimeclockModule } from './timeclock/timeclock.module';
+import { TrainingModule } from './training/training.module';
 import { TimesheetsModule } from './timesheets/timesheets.module';
 import { UsersModule } from './users/users.module';
 import { XeroModule } from './xero/xero.module';
@@ -35,6 +37,8 @@ import { XeroModule } from './xero/xero.module';
     TimeclockModule,
     TimesheetsModule,
     FormsModule,
+    TrainingModule,
+    MessagesModule,
     PoliciesModule,
   ],
   controllers: [HealthController],

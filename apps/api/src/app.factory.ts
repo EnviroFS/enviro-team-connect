@@ -14,8 +14,8 @@ export async function createApp(): Promise<INestApplication> {
     logger: config.NODE_ENV === 'test' ? ['error'] : ['log', 'warn', 'error'],
     bodyParser: false,
   });
-  // Photos from phones are sent as text, so only the upload route accepts large bodies.
-  app.use(/^\/api\/submissions\/[^/]+\/attachments$/, json({ limit: '5mb' }));
+  // Photos from phones are sent as text, so only the upload routes accept large bodies.
+  app.use(/^\/api\/(submissions\/[^/]+\/attachments|chats\/[^/]+\/messages)$/, json({ limit: '5mb' }));
   // Policy documents are uploaded as raw file bytes (up to 20 MB) to this one route.
   app.use(/^\/api\/policies\/[^/]+\/draft\/file$/, raw({ type: 'application/octet-stream', limit: '21mb' }));
   app.use(json({ limit: '1mb' }));
