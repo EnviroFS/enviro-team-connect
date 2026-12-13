@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '@/lib/auth';
+import { useUnread } from '@/lib/unread';
 import { Logo } from './Logo';
 import { Spinner } from './ui';
 
@@ -14,6 +15,8 @@ interface NavItem {
   stage?: number;
   roles?: Role[];
   icon: string;
+  /** Show a red count of unread chats or announcements. */
+  badge?: 'chats' | 'announcements';
 }
 
 /** The full menu. Items with a stage number are on the roadmap and not built yet. */
@@ -23,6 +26,13 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { label: 'Dashboard', href: '/', icon: '◧' },
       { label: 'My shifts and clock-on', href: '/clock', icon: '⏱' },
+    ],
+  },
+  {
+    section: 'Communication',
+    items: [
+      { label: 'Messages', href: '/messages', icon: '💬', badge: 'chats' },
+      { label: 'Announcements', href: '/announcements', icon: '📣', badge: 'announcements' },
     ],
   },
   {
@@ -66,7 +76,6 @@ export const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: 'Coming next',
     items: [
-      { label: 'Messages and calls', stage: 4, icon: '💬' },
       { label: 'Client portal, incidents, equipment', stage: 5, icon: '🏫' },
       { label: 'Reports', stage: 6, icon: '📊' },
     ],
@@ -78,6 +87,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const unread = useUnread(status === 'signedIn' && !!user && STAFF_ADMIN_ROLES.includes(user.role) && !mfaSetupRequired);
 
   useEffect(() => {
     if (status === 'signedOut') router.replace('/login');
@@ -134,6 +144,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                         {item.icon}
                       </span>
                       <span className="flex-1">{item.label}</span>
+                      {item.badge && unread[item.badge] > 0 && (
+                        <span className="min-w-5 rounded-full bg-red-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white">{unread[item.badge] > 99 ? '99+' : unread[item.badge]}</span>
+                      )}
                       {item.stage && (
                         <span className="rounded bg-brand-900/60 px-1.5 py-0.5 text-[10px] font-medium text-brand-200">Stage {item.stage}</span>
                       )}
@@ -192,8 +205,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       )}
       <div className="flex-1">
         <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-neutral-200 bg-white px-4 py-3 lg:hidden">
-          <button className="rounded p-1 text-xl" onClick={() => setMenuOpen(true)} aria-label="Open menu">
+          <button className="relative rounded p-1 text-xl" onClick={() => setMenuOpen(true)} aria-label="Open menu">
             ☰
+            {unread.chats + unread.announcements > 0 && <span className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-red-600" aria-label="Unread messages" />}
           </button>
           <Logo />
         </header>

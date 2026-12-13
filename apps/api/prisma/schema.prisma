@@ -3,6 +3,7 @@
 // Stage 1: staff details, custom fields, sites, contract groups and the Xero connection.
 // Stage 2: roster, time clock, timesheets.
 // Stage 3: checklists, inspections and custom forms (one form engine).
+// Stage 4: chats, direct messages and announcements.
 // Training: courses of video lessons with quizzes, who must do them, and who has.
 
 generator client {
@@ -99,15 +100,19 @@ model User {
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
 
-  sessions         Session[]
-  oneTimeTokens    OneTimeToken[]
-  auditEntries     AuditLog[]            @relation("AuditActor")
-  groupMemberships ContractGroupMember[]
-  xeroConnections  XeroConnection[]
-  shifts           Shift[]               @relation("ShiftUser")
-  timeEntries      TimeEntry[]           @relation("TimeEntryUser")
-  formSubmissions  FormSubmission[]
-  trainingRequired TrainingCourseUser[]
+  sessions          Session[]
+  oneTimeTokens     OneTimeToken[]
+  auditEntries      AuditLog[]                 @relation("AuditActor")
+  groupMemberships  ContractGroupMember[]
+  xeroConnections   XeroConnection[]
+  shifts            Shift[]                    @relation("ShiftUser")
+  timeEntries       TimeEntry[]                @relation("TimeEntryUser")
+  formSubmissions   FormSubmission[]
+  chatMemberships   ConversationMember[]
+  messagesSent      Message[]                  @relation("MessageSender")
+  announcements     Announcement[]
+  announcementReads AnnouncementRead[]
+  trainingRequired  TrainingCourseUser[]
   lessonCompletions TrainingLessonCompletion[]
 
   @@index([role])
@@ -212,7 +217,7 @@ model Site {
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
-  groups      ContractGroupSite[]
+  groups          ContractGroupSite[]
   shifts          Shift[]
   timeEntries     TimeEntry[]
   formAssignments FormAssignment[]
@@ -236,8 +241,10 @@ model ContractGroup {
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
-  sites   ContractGroupSite[]
-  members ContractGroupMember[]
+  sites           ContractGroupSite[]
+  members         ContractGroupMember[]
+  conversation    Conversation?
+  announcements   AnnouncementGroup[]
   trainingCourses TrainingCourseGroup[]
 }
 
@@ -509,6 +516,108 @@ model FormAttachment {
   createdAt    DateTime       @default(now())
 
   @@index([submissionId])
+}
+
+// ---------------- Stage 4: messages and announcements ----------------
+
+enum ConversationKind {
+  GROUP
+  DIRECT
+}
+
+/// A chat. GROUP chats belong to one contract group (everyone in the group is in it automatically).
+/// DIRECT chats are between two people.
+model Conversation {
+  id            String           @id @default(uuid()) @db.Uuid
+  kind          ConversationKind
+  groupId       String?          @unique @db.Uuid
+  group         ContractGroup?   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  /// For direct chats: the two people's ids in order, so the same pair always gets the same chat.
+  directKey     String?          @unique
+  lastMessageAt DateTime?
+  createdAt     DateTime         @default(now())
+
+  members  ConversationMember[]
+  messages Message[]
+
+  @@index([lastMessageAt])
+}
+
+/// Who is in a direct chat, and how far each person has read in any chat.
+/// Group chat membership comes from the contract group; rows here only keep read position.
+model ConversationMember {
+  conversationId String       @db.Uuid
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String       @db.Uuid
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastReadAt     DateTime     @default(now())
+  joinedAt       DateTime     @default(now())
+
+  @@id([conversationId, userId])
+  @@index([userId])
+}
+
+model Message {
+  id             String       @id @default(uuid()) @db.Uuid
+  conversationId String       @db.Uuid
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String       @db.Uuid
+  sender         User         @relation("MessageSender", fields: [senderId], references: [id], onDelete: Restrict)
+  body           String?
+  /// Optional photo, kept in file storage.
+  photoKey       String?      @unique
+  photoMime      String?
+  photoBytes     Int?
+  createdAt      DateTime     @default(now())
+  /// Messages are never removed from the database, only hidden, so there's always a record.
+  deletedAt      DateTime?
+  deletedById    String?      @db.Uuid
+
+  @@index([conversationId, createdAt])
+}
+
+/// A notice from management to all staff or to chosen contract groups.
+model Announcement {
+  id          String    @id @default(uuid()) @db.Uuid
+  title       String
+  body        String
+  /// Staff must tap "I've read and understood" (for safety notices, policy changes and so on).
+  requiresAck Boolean   @default(false)
+  /// True: everyone (except client contacts). False: only the chosen groups.
+  allStaff    Boolean   @default(true)
+  pinned      Boolean   @default(false)
+  createdById String    @db.Uuid
+  createdBy   User      @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime  @default(now())
+  archivedAt  DateTime?
+
+  groups AnnouncementGroup[]
+  reads  AnnouncementRead[]
+
+  @@index([createdAt])
+}
+
+model AnnouncementGroup {
+  announcementId String        @db.Uuid
+  announcement   Announcement  @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  groupId        String        @db.Uuid
+  group          ContractGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([announcementId, groupId])
+  @@index([groupId])
+}
+
+/// When each person saw an announcement, and when they confirmed they understood it.
+model AnnouncementRead {
+  announcementId String       @db.Uuid
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String       @db.Uuid
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seenAt         DateTime     @default(now())
+  acknowledgedAt DateTime?
+
+  @@id([announcementId, userId])
+  @@index([userId])
 }
 
 // ---------------- Training and coaching ----------------

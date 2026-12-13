@@ -12,3 +12,4 @@ export * from './forms';
 export * from './forms-starter';
 export * from './training';
 export * from './training-starter';
+export * from './messages';

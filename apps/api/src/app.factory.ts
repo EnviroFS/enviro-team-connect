@@ -14,8 +14,8 @@ export async function createApp(): Promise<INestApplication> {
     logger: config.NODE_ENV === 'test' ? ['error'] : ['log', 'warn', 'error'],
     bodyParser: false,
   });
-  // Photos from phones are sent as text, so only the upload route accepts large bodies.
-  app.use(/^\/api\/submissions\/[^/]+\/attachments$/, json({ limit: '5mb' }));
+  // Photos from phones are sent as text, so only the upload routes accept large bodies.
+  app.use(/^\/api\/(submissions\/[^/]+\/attachments|chats\/[^/]+\/messages)$/, json({ limit: '5mb' }));
   app.use(json({ limit: '1mb' }));
   app.use(urlencoded({ extended: false, limit: '1mb' }));
   // Behind a load balancer in production: trust its record of the visitor's address.
