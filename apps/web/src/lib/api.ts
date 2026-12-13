@@ -89,13 +89,18 @@ export function errorMessage(e: unknown): string {
   return 'Something went wrong. Please try again.';
 }
 
-/** Downloads a file from the API (with the sign-in attached) and saves it. */
-export async function apiDownload(path: string, filename: string): Promise<void> {
+/** Fetches a file (photo, PDF) from the API with the sign-in attached. */
+export async function apiBlob(path: string): Promise<Blob> {
   const go = () => fetch(`/api${path}`, { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {}, credentials: 'same-origin' });
   let res = await go();
   if (res.status === 401 && (await refreshSession())) res = await go();
   if (!res.ok) throw new Error('The download failed. Please try again.');
-  const url = URL.createObjectURL(await res.blob());
+  return res.blob();
+}
+
+/** Downloads a file from the API (with the sign-in attached) and saves it. */
+export async function apiDownload(path: string, filename: string): Promise<void> {
+  const url = URL.createObjectURL(await apiBlob(path));
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;

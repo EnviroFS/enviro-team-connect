@@ -33,6 +33,13 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     ],
   },
   {
+    section: 'Quality',
+    items: [
+      { label: 'Checklists and forms', href: '/forms', icon: '☑', roles: ['OWNER', 'ADMIN', 'SUPERVISOR', 'TEAM_LEADER'] },
+      { label: 'Results and reports', href: '/results', icon: '★', roles: ['OWNER', 'ADMIN', 'SUPERVISOR', 'TEAM_LEADER'] },
+    ],
+  },
+  {
     section: 'People and sites',
     items: [
       { label: 'Staff', href: '/staff', icon: '👥', roles: ['OWNER', 'ADMIN', 'SUPERVISOR'] },
@@ -52,7 +59,6 @@ export const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: 'Coming next',
     items: [
-      { label: 'Checklists and inspections', stage: 3, icon: '☑' },
       { label: 'Messages and calls', stage: 4, icon: '💬' },
       { label: 'Client portal, incidents, equipment', stage: 5, icon: '🏫' },
       { label: 'Reports', stage: 6, icon: '📊' },

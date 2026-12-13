@@ -29,6 +29,23 @@ This code is owned by Enviro Facility Services.
   with automatic membership rules
 - Supervisors and team leaders only see the sites and groups they belong to
 
+**Stage 2: Rostering and time**
+
+- Roster board with repeating shifts, open shifts and publishing
+- GPS clock-on and clock-off inside each site's boundary, with breaks
+- Timesheet review and approval, then approved hours sent to Xero Payroll as draft timesheets
+
+**Stage 3: Checklists, inspections and forms**
+
+- A drag-and-drop form builder: tick boxes, pass/fail, star ratings, yes/no, written answers, numbers,
+  dates, lists, photos and signatures, with "only show this if…" questions and must-answer questions
+- Cleaning checklists linked to sites: staff see them on their phone when they clock on, tick tasks off,
+  take proof photos and explain anything not done
+- Quality inspections scored area by area against a pass mark, with a branded PDF report for the client
+- Other forms (for example supplies requests) any staff member can fill in
+- Results and reports page, plus a "proof of clean" summary of which visits had their checklist done
+- Ready-made Enviro templates for schools, early learning centres and site inspections
+
 See [docs/xero-setup.md](docs/xero-setup.md) to connect Xero, [docs/architecture.md](docs/architecture.md) for the technical design and
 [docs/brand.md](docs/brand.md) for colours.
 
@@ -80,8 +97,8 @@ These run automatically on GitHub for every change.
 |---|---|
 | 0 | Foundations: secure logins, roles, two-factor, audit log, dashboard ✅ |
 | 1 | People and sites: Xero staff import, 100 sites with GPS boundaries, contract groups ✅ |
-| 2 | Rostering and GPS time clock, timesheet approval, hours to Xero, staff mobile app |
-| 3 | Checklists, custom forms and quality inspections |
+| 2 | Rostering and GPS time clock, timesheet approval, hours to Xero ✅ |
+| 3 | Checklists, custom forms and quality inspections ✅ |
 | 4 | Messaging, announcements and in-app calling |
 | 5 | Client portal, incident reporting, equipment register |
 | 6 | Management reporting, security review, launch |

@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
+import { json, urlencoded } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { loadConfig } from './config';
@@ -11,7 +12,12 @@ export async function createApp(): Promise<INestApplication> {
   const config = loadConfig();
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: config.NODE_ENV === 'test' ? ['error'] : ['log', 'warn', 'error'],
+    bodyParser: false,
   });
+  // Photos from phones are sent as text, so only the upload route accepts large bodies.
+  app.use(/^\/api\/submissions\/[^/]+\/attachments$/, json({ limit: '5mb' }));
+  app.use(json({ limit: '1mb' }));
+  app.use(urlencoded({ extended: false, limit: '1mb' }));
   // Behind a load balancer in production: trust its record of the visitor's address.
   app.set('trust proxy', 1);
   app.use(helmet());
