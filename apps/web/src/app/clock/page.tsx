@@ -3,6 +3,7 @@
 import { addDays, formatHours, type ClockStatus, type Position, type Shift } from '@enviro/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { MyFormsCard } from '@/components/forms/MyFormsCard';
+import { MyPoliciesCard } from '@/components/policies/MyPoliciesCard';
 import { StaffShell } from '@/components/StaffShell';
 import { Alert, Spinner } from '@/components/ui';
 import { api, ApiError, errorMessage } from '@/lib/api';
@@ -127,6 +128,7 @@ function Clock() {
       </div>
       {error && <Alert>{error}</Alert>}
       {notice && <Alert kind="success">{notice}</Alert>}
+      <MyPoliciesCard showAccepted />
 
       {entry ? (
         <section className="card overflow-hidden">

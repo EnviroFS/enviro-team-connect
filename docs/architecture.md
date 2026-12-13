@@ -70,3 +70,21 @@ last active Owner can't be demoted or suspended.
   hosting is set up. Photos taken but removed before submitting are deleted. Photos are served only to people
   who can see the submission.
 - **PDF reports** are drawn with PDFKit (`apps/api/src/forms/report-pdf.ts`) in the brand colours.
+
+## Policies and procedures (read and accept)
+
+- **Documents and versions**: `PolicyDocument` holds the title, type, audience and days-to-accept. Each `PolicyVersion`
+  is either the draft being prepared (`sentAt` empty) or a sent version, which never changes. A version can have a file
+  (PDF, Word .docx, JPG or PNG, up to 20 MB), written text shown in the app, or both.
+- **Uploads** are sent as raw bytes (`PUT /api/policies/:id/draft/file?fileName=…`, `Content-Type: application/octet-stream`),
+  the only route that accepts bodies up to 20 MB. Files are checked by their first bytes *and* their name, and stored
+  through the same `FileStorageService` as checklist photos (under `policies/`).
+- **Audience** (JSON on the document): all staff, whole roles, contract groups (using the groups' automatic rules too)
+  and named people. Suspended people and client contacts are never included.
+- **Sign-offs**: sending a version creates one `PolicySignoff` per person with a due date. Opening the file (or the page,
+  for text-only documents) records `viewedAt`; accepting needs the person to have opened it, tick the box and type their
+  own full name (compared ignoring capitals and spacing). The IP address and browser are kept with the acceptance and an
+  audit entry is written. Sending a new version marks older unaccepted sign-offs as replaced (`supersededAt`); everyone
+  in the audience is asked to accept the new one. People added to the audience later are sent the current version
+  straight away; new starters show as "not yet sent" with a one-click catch-up.
+- Sent documents can't be deleted, only switched off, so the sign-off record is kept.

@@ -13,6 +13,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { CustomFieldInputs } from '@/components/CustomFieldInputs';
+import { PersonPolicies } from '@/components/policies/PersonPolicies';
 import { Alert, Badge, PageHeader, Spinner } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -158,6 +159,7 @@ export default function StaffProfilePage() {
               </ul>
             )}
           </section>
+          <PersonPolicies userId={id} />
           <section className="card p-6 text-sm">
             <h2 className="mb-3 font-semibold">Xero</h2>
             {profile.xeroEmployeeId ? (
