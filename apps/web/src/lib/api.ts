@@ -107,3 +107,35 @@ export async function apiDownload(path: string, filename: string): Promise<void>
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/**
+ * Sends a large file (a training video) as the raw body, reporting progress from 0 to 1.
+ * Uses XMLHttpRequest because fetch can't report upload progress.
+ */
+export function apiUpload<T>(path: string, file: File, onProgress: (fraction: number) => void, retry = true): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', `/api${path}`);
+    if (accessToken) xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+    xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onerror = () => reject(new Error('The upload stopped. Check your internet connection and try again.'));
+    xhr.onload = async () => {
+      if (xhr.status === 401 && retry && (await refreshSession())) {
+        apiUpload<T>(path, file, onProgress, false).then(resolve, reject);
+        return;
+      }
+      let data: Partial<ApiErrorBody> & Record<string, unknown> = {};
+      try {
+        data = JSON.parse(xhr.responseText || '{}');
+      } catch {
+        data = { message: xhr.responseText };
+      }
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(data as T);
+      const message = Array.isArray(data.message) ? data.message.join(', ') : data.message;
+      reject(new ApiError(xhr.status, { statusCode: xhr.status, message: message ?? 'The upload failed', code: data.code, issues: data.issues }));
+    };
+    xhr.send(file);
+  });
+}

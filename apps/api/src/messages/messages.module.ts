@@ -1,0 +1,8 @@
+import { Module } from '@nestjs/common';
+import { FormsModule } from '../forms/forms.module';
+import { AnnouncementsService } from './announcements.service';
+import { ChatsService } from './chats.service';
+import { AnnouncementsController, ChatsController } from './messages.controller';
+
+@Module({ imports: [FormsModule], providers: [ChatsService, AnnouncementsService], controllers: [ChatsController, AnnouncementsController] })
+export class MessagesModule {}

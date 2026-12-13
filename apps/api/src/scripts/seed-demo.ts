@@ -1,10 +1,10 @@
 /**
- * Fills an EMPTY database with made-up demo data (staff, sites, groups, a roster and last week's clock-ons)
+ * Fills an EMPTY database with made-up demo data (staff, sites, groups, a roster, last week's clock-ons, chats and announcements)
  * so the prototype can be tried out. It refuses to run if anyone already has an account.
  * Usage: DEMO_PASSWORD=choose-a-password pnpm --filter @enviro/api seed:demo
  */
 import { Prisma, PrismaClient, type Role } from '@prisma/client';
-import { ACT_PUBLIC_HOLIDAYS, addDays, dateKey, passwordSchema, scoreAnswers, starterTemplates, weekStart, zonedToUtc, type Answers, type FormSection } from '@enviro/shared';
+import { ACT_PUBLIC_HOLIDAYS, addDays, dateKey, passwordSchema, scoreAnswers, starterCourses, starterTemplates, weekStart, zonedToUtc, type Answers, type FormSection } from '@enviro/shared';
 import { hashPassword } from '../auth/password';
 
 const SITES = [
@@ -33,7 +33,7 @@ async function main() {
     };
     await person('Demo Owner', 'OWNER', 'owner@demo.envirofs.test');
     const sup = await person('Kate Supervisor', 'SUPERVISOR', 'kate@demo.envirofs.test');
-    const cleaners = [];
+    const cleaners: Awaited<ReturnType<typeof person>>[] = [];
     for (const n of CLEANERS) cleaners.push(await person(n, 'CLEANER'));
 
     const sites = [];
@@ -200,6 +200,87 @@ async function main() {
         },
       });
     }
+
+    // Training: the starter courses (videos are added by hand), who must do them, and some progress.
+    const courses = [];
+    for (const c of starterCourses()) {
+      courses.push(
+        await prisma.trainingCourse.create({
+          data: {
+            title: c.title,
+            description: c.description ?? null,
+            category: c.category,
+            createdById: owner.id,
+            lessons: { create: c.lessons.map((l, i) => ({ position: i + 1, title: l.title, body: l.body ?? null, quiz: (l.quiz ?? []) as unknown as Prisma.InputJsonValue })) },
+          },
+          include: { lessons: { orderBy: { position: 'asc' } } },
+        }),
+      );
+    }
+    const [washroom, , chemicals] = courses as [(typeof courses)[0], (typeof courses)[0], (typeof courses)[0]];
+    await prisma.trainingCourse.update({ where: { id: washroom.id }, data: { status: 'PUBLISHED', dueDate: new Date(`${addDays(thisWeek, -3)}T00:00:00Z`), requiredGroups: { create: { groupId: north.id } } } });
+    await prisma.trainingCourse.update({ where: { id: chemicals.id }, data: { status: 'PUBLISHED', requiredForEveryone: true, dueDate: new Date(`${addDays(thisWeek, 18)}T00:00:00Z`) } });
+    const finish = (userIndex: number, lessons: { id: string }[], daysAgo: number) =>
+      prisma.trainingLessonCompletion.createMany({
+        data: lessons.map((l) => ({ userId: cleaners[userIndex]!.id, lessonId: l.id, completedAt: new Date(Date.now() - daysAgo * 86_400_000) })),
+      });
+    await finish(0, washroom.lessons, 9);
+    await finish(1, washroom.lessons, 8);
+    await finish(2, washroom.lessons, 6);
+    await finish(3, washroom.lessons.slice(0, 1), 4);
+    await finish(0, chemicals.lessons, 2);
+    await finish(4, chemicals.lessons.slice(0, 1), 1);
+
+    // Stage 4: phone numbers, chats and announcements.
+    await prisma.user.update({ where: { id: sup.id }, data: { phone: '0412 345 678', jobTitle: 'Area supervisor (Northside)' } });
+    await prisma.user.update({ where: { id: owner.id }, data: { phone: '0400 000 001' } });
+    for (const [i, c] of cleaners.entries()) await prisma.user.update({ where: { id: c.id }, data: { phone: `0491 570 ${String(100 + i).padStart(3, '0')}` } });
+    const minsAgo = (m: number) => new Date(Date.now() - m * 60_000);
+    const northChat = await prisma.conversation.create({ data: { kind: 'GROUP', groupId: north.id } });
+    await prisma.conversation.create({ data: { kind: 'GROUP', groupId: south.id } });
+    const chat: [typeof sup, string, number][] = [
+      [sup, 'Morning all. Belconnen PS has a school concert Thursday night, so the hall needs a full clean Friday afternoon instead of Thursday.', 26 * 60],
+      [cleaners[0]!, 'No worries, I can do Friday 3:30.', 25 * 60 + 50],
+      [cleaners[1]!, 'Gungahlin College: the back gate near the gym is locked, use the side gate on Ernest Cavanagh St.', 95],
+      [cleaners[2]!, 'Thanks Sam 👍', 90],
+      [sup, 'New mop heads and paper towel are in the Little Wattles cleaner’s room. Please use the colour-coded mops (red for toilets only).', 40],
+      [cleaners[0]!, 'Got it. Room 14 at Belconnen has a leaking tap again, I’ve logged it with the front office.', 12],
+    ];
+    for (const [who, body, ago] of chat) await prisma.message.create({ data: { conversationId: northChat.id, senderId: who.id, body, createdAt: minsAgo(ago) } });
+    await prisma.conversation.update({ where: { id: northChat.id }, data: { lastMessageAt: minsAgo(12) } });
+    await prisma.conversationMember.createMany({ data: [{ conversationId: northChat.id, userId: sup.id, lastReadAt: minsAgo(40) }, { conversationId: northChat.id, userId: cleaners[0]!.id, lastReadAt: minsAgo(12) }] });
+    const dm = await prisma.conversation.create({
+      data: { kind: 'DIRECT', directKey: [sup.id, cleaners[0]!.id].sort().join(':'), lastMessageAt: minsAgo(5), members: { create: [{ userId: sup.id, lastReadAt: minsAgo(30) }, { userId: cleaners[0]!.id, lastReadAt: minsAgo(5) }] } },
+    });
+    for (const [who, body, ago] of [
+      [cleaners[0]!, 'Hi Kate, can I swap my Wednesday shift at Gungahlin with Priya? She’s OK with it.', 35],
+      [sup, 'Yes that’s fine, I’ll update the roster now.', 31],
+      [cleaners[0]!, 'Thank you!', 5],
+    ] as const) {
+      await prisma.message.create({ data: { conversationId: dm.id, senderId: who.id, body, createdAt: minsAgo(ago) } });
+    }
+    await prisma.announcement.create({
+      data: {
+        title: 'New chemical safety data sheets',
+        body: 'Updated safety data sheets for all cleaning chemicals are now in the red folder in each cleaner’s room.\n\nPlease read the sheet for any product before you use it, and always wear gloves with the toilet cleaner.',
+        requiresAck: true,
+        pinned: true,
+        createdById: owner.id,
+        createdAt: minsAgo(60 * 20),
+        reads: { create: [{ userId: owner.id, acknowledgedAt: minsAgo(60 * 20) }, ...cleaners.slice(1, 5).map((c, i) => ({ userId: c.id, seenAt: minsAgo(600 - i * 30), acknowledgedAt: i < 3 ? minsAgo(590 - i * 30) : null }))] },
+      },
+    });
+    await prisma.announcement.create({
+      data: {
+        title: 'School holiday deep cleans',
+        body: 'Term 4 finishes Friday 18 December. Deep clean rosters for the holidays will be out by Wednesday. Let Kate know by Tuesday if you’re away.',
+        allStaff: false,
+        createdById: sup.id,
+        createdAt: minsAgo(60 * 3),
+        groups: { create: [{ groupId: north.id }] },
+        reads: { create: [{ userId: sup.id }] },
+      },
+    });
     console.log(`Demo data added. Sign in as owner@demo.envirofs.test (or kate@ / mia@demo.envirofs.test) with the password you chose.`);
   } finally {
     await prisma.$disconnect();

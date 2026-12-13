@@ -70,3 +70,46 @@ last active Owner can't be demoted or suspended.
   hosting is set up. Photos taken but removed before submitting are deleted. Photos are served only to people
   who can see the submission.
 - **PDF reports** are drawn with PDFKit (`apps/api/src/forms/report-pdf.ts`) in the brand colours.
+
+## Stage 4 additions
+
+- **Group chats** (`Conversation.kind = GROUP`): one per contract group, created the first time anyone lists their chats.
+  Membership isn't stored; it is the group's members worked out live (rules included), minus client contacts.
+  Owners and admins can see and post in every group chat. Switched-off groups' chats become read-only.
+- **Direct chats** (`DIRECT`): one per pair of people (`directKey` = both ids sorted). Only the two people can read them,
+  not even the owner. Cleaners can message managers (team leader and up) and people who share a contract group;
+  managers can message anyone on staff. Suspended people can't be messaged.
+- **Read tracking**: `ConversationMember.lastReadAt` per person per chat. The first time someone sees a group chat their
+  position starts at "now", so new starters aren't flooded with old unread messages. Unread totals come from one SQL query.
+- **Messages are never deleted from the database.** Deleting sets `deletedAt` and hides the text and photo in the app.
+  Owners, admins and supervisors can remove other people's messages in group chats; that is recorded in the audit log.
+  Photos use the same shrink-on-phone, byte-sniffing and `FileStorageService` path as Stage 3 (`chats/<id>/...`).
+- **New messages arrive by polling** (every 4 s in an open chat, 10 s for the chat list, 30 s for the red badges, and paused
+  when the tab is hidden). This needs nothing extra on the server. When hosting is set up, swap to WebSockets and add
+  push notifications (web push / the app stores) without changing the data model.
+- **Announcements** go to all staff or chosen groups (audience worked out live). Optional "I've read and understood"
+  confirmation; managers see seen/confirmed counts and a per-person list. Supervisors can only announce to their own groups.
+  The badge counts unseen announcements plus ones still waiting for your confirmation. Taking one down archives it.
+- **Calling** uses `tel:` links (`telLink` in `packages/shared/src/messages.ts`), which open the phone's own dialler.
+  Phone numbers are only sent to people allowed to see them (`canSeePhoneNumber`): managers see everyone's,
+  cleaners see managers' only. In-app voice/video calling (WebRTC via a provider such as Twilio or LiveKit) is a later add-on.
+
+## Training and coaching
+
+- **Courses → lessons → quiz.** `TrainingCourse` holds who must do it (everyone, roles, contract groups via
+  `TrainingCourseGroup`, named people via `TrainingCourseUser`) and an optional due date. Group membership is
+  worked out live with `GroupsService.effectiveMembers`, so people who join a group later get the course too.
+  Lessons hold a video, written steps (one per line) and quiz questions as JSON, checked by
+  `packages/shared/src/training.ts`.
+- **Quiz answers never leave the server.** Staff get questions without the right answer; the server marks them
+  and a lesson only counts as done when every answer is right. `TrainingLessonCompletion` is the training record.
+  Courses that staff have started can't be deleted, only archived. Managers previewing drafts aren't recorded.
+- **Videos.** Either a YouTube / Vimeo link (shown through the privacy-friendly player address) or an uploaded
+  file. Uploads go to `PUT /api/training/lessons/:id/video` as the raw request body, streamed straight to
+  `FileStorageService` (never held in memory), checked by their first bytes (MP4, MOV or WebM), and capped at
+  `TRAINING_VIDEO_MAX_MB` (1 GB by default).
+- **Playback.** A video player can't send the sign-in header, so `GET /api/training/lessons/:id/video-link` gives a
+  signed link that works for one person and one video for 6 hours. `GET /api/training/videos/:id` supports range
+  requests so phones only download what they watch and staff can skip ahead.
+- **Hosting note.** Videos are large. When hosting is set up, keep them in Amazon S3 (Sydney) and ideally serve them
+  through CloudFront. For long videos, unlisted YouTube links avoid storage and data costs altogether.
