@@ -8,7 +8,6 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
 const ROADMAP = [
-  { stage: 4, title: 'Messaging and calling', text: 'Team chat per contract group, announcements and in-app calls.' },
   { stage: 5, title: 'Client portal, incidents, equipment', text: 'Client logins, incident reporting and an equipment register.' },
   { stage: 6, title: 'Reporting and launch', text: 'Management dashboards, scheduled reports and app store release.' },
 ];

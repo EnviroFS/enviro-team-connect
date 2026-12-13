@@ -17,6 +17,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Picker } from '@/components/Picker';
 import { RulesEditor } from '@/components/RulesEditor';
+import { GroupChatButton } from '@/components/messages/GroupChatButton';
 import { Alert, Badge, PageHeader, Spinner } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -66,9 +67,12 @@ export default function GroupPage() {
         title={g.name}
         description={g.clientName ?? undefined}
         actions={
-          <Link href="/groups" className="btn-secondary">
-            ← All groups
-          </Link>
+          <>
+            <GroupChatButton groupId={g.id} />
+            <Link href="/groups" className="btn-secondary">
+              ← All groups
+            </Link>
+          </>
         }
       />
       <div className="mb-4 space-y-2">
