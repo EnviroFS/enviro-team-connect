@@ -12,7 +12,11 @@ import {
   type BriefFacts,
   type FormSection,
 } from '@enviro/shared';
+import type { AuthContext } from '../common/decorators';
+import { AnnouncementsService } from '../messages/announcements.service';
+import { ChatsService } from '../messages/chats.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { TrainingService } from '../training/training.service';
 import { siteFilter, type Scope } from './scope.service';
 
 /** Clocking on more than this many minutes after the shift starts counts as late. */
@@ -31,7 +35,12 @@ const when = (d: Date) => {
  */
 @Injectable()
 export class BriefFactsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly chats: ChatsService,
+    private readonly announcements: AnnouncementsService,
+    private readonly training: TrainingService,
+  ) {}
 
   async collect(scope: Scope, now = new Date()): Promise<BriefFacts> {
     const today = dateKey(now);
@@ -44,6 +53,9 @@ export class BriefFactsService {
     await this.timesheets(scope, items, stats);
     await this.quality(scope, yesterday, today, items, stats);
     await this.people(scope, now, items);
+    const auth: AuthContext = { userId: scope.userId, role: scope.role, sessionId: '', mfaVerified: true };
+    await this.communication(auth, now, items);
+    await this.trainingDue(auth, today, items);
 
     const order = { HIGH: 0, MEDIUM: 1, LOW: 2 };
     items.sort((a, b) => order[a.severity] - order[b.severity]);
@@ -275,6 +287,68 @@ export class BriefFactsService {
       });
     }
   }
+
+  /** Unread chats for this manager, and announcements they sent that staff haven't confirmed yet. */
+  private async communication(auth: AuthContext, now: Date, items: AttentionItem[]) {
+    const chats = (await this.chats.list(auth)).filter((c) => c.unread > 0);
+    chats.sort((a, b) => (a.kind === b.kind ? b.unread - a.unread : a.kind === 'DIRECT' ? -1 : 1));
+    this.push(
+      items,
+      chats.map((c) => ({
+        category: 'COMMUNICATION' as const,
+        severity: c.kind === 'DIRECT' ? ('MEDIUM' as const) : ('LOW' as const),
+        title: `${c.unread} unread message${c.unread === 1 ? '' : 's'} ${c.kind === 'DIRECT' ? `from ${c.title}` : `in ${c.title}`}`,
+        detail: c.lastMessage ? `Latest from ${c.lastMessage.senderName}: "${truncate(c.lastMessage.preview, 120)}"` : null,
+        link: `/messages?chat=${c.id}`,
+      })),
+      (n) => ({ category: 'COMMUNICATION', severity: 'LOW', title: `…and ${n} more chats with unread messages`, detail: null, link: '/messages' }),
+    );
+
+    const twoDaysAgo = now.getTime() - 2 * 86_400_000;
+    const waiting = (await this.announcements.list(auth)).filter(
+      (a) => a.requiresAck && a.canManage && a.stats && a.stats.acknowledged < a.stats.audience && Date.parse(a.createdAt) < twoDaysAgo,
+    );
+    for (const a of waiting.slice(0, MAX_PER_KIND)) {
+      const missing = a.stats!.audience - a.stats!.acknowledged;
+      items.push({
+        category: 'COMMUNICATION',
+        severity: 'MEDIUM',
+        title: `${missing} of ${a.stats!.audience} staff haven't confirmed "${a.title}"`,
+        detail: `Sent ${when(new Date(a.createdAt)).split(' ').slice(0, 3).join(' ')}. Open the announcement to see who, and send a reminder.`,
+        link: '/announcements',
+      });
+    }
+  }
+
+  /** Required training that is overdue, or due within a week and not finished (for the staff this manager looks after). */
+  private async trainingDue(auth: AuthContext, today: string, items: AttentionItem[]) {
+    const inAWeek = addDays(today, 7);
+    const courses = (await this.training.list()).filter((c) => c.status === 'PUBLISHED' && c.dueDate && c.dueDate <= inAWeek && c.completedCount < c.requiredCount);
+    for (const c of courses.slice(0, MAX_PER_KIND)) {
+      const progress = await this.training.progress(auth, c.id);
+      const behind = progress.people.filter((p) => p.required && p.status !== 'COMPLETED');
+      if (!behind.length) continue;
+      const overdue = c.dueDate! < today;
+      const names = behind.slice(0, 6).map((p) => `${p.user.firstName} ${p.user.lastName}`);
+      items.push({
+        category: 'TRAINING',
+        severity: overdue ? 'HIGH' : 'LOW',
+        title: overdue
+          ? `${behind.length} ${behind.length === 1 ? 'person is' : 'people are'} overdue on "${c.title}"`
+          : `"${c.title}" is due ${shortDate(c.dueDate!)} and ${behind.length} ${behind.length === 1 ? 'person hasn\'t' : 'people haven\'t'} finished`,
+        detail: `${overdue ? `Was due ${shortDate(c.dueDate!)}. ` : ''}${names.join(', ')}${behind.length > names.length ? ` and ${behind.length - names.length} more` : ''}.`,
+        link: `/training/${c.id}`,
+      });
+    }
+  }
+}
+
+function truncate(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+function shortDate(key: string): string {
+  return new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${key}T00:00:00Z`));
 }
 
 /** "Problems: Toilets cleaned (not done: no paper), Floors (2 stars)". */
