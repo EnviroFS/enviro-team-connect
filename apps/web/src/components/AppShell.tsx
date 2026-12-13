@@ -40,6 +40,13 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     ],
   },
   {
+    section: 'Training',
+    items: [
+      { label: 'Training and coaching', href: '/training', icon: '🎓', roles: ['OWNER', 'ADMIN', 'SUPERVISOR', 'TEAM_LEADER'] },
+      { label: 'Training library', href: '/clock/training', icon: '▶' },
+    ],
+  },
+  {
     section: 'People and sites',
     items: [
       { label: 'Staff', href: '/staff', icon: '👥', roles: ['OWNER', 'ADMIN', 'SUPERVISOR'] },

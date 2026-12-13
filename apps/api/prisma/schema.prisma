@@ -3,6 +3,7 @@
 // Stage 1: staff details, custom fields, sites, contract groups and the Xero connection.
 // Stage 2: roster, time clock, timesheets.
 // Stage 3: checklists, inspections and custom forms (one form engine).
+// Training: courses of video lessons with quizzes, who must do them, and who has.
 
 generator client {
   provider = "prisma-client-js"
@@ -106,6 +107,8 @@ model User {
   shifts           Shift[]               @relation("ShiftUser")
   timeEntries      TimeEntry[]           @relation("TimeEntryUser")
   formSubmissions  FormSubmission[]
+  trainingRequired TrainingCourseUser[]
+  lessonCompletions TrainingLessonCompletion[]
 
   @@index([role])
   @@index([status])
@@ -235,6 +238,7 @@ model ContractGroup {
 
   sites   ContractGroupSite[]
   members ContractGroupMember[]
+  trainingCourses TrainingCourseGroup[]
 }
 
 model ContractGroupSite {
@@ -505,4 +509,102 @@ model FormAttachment {
   createdAt    DateTime       @default(now())
 
   @@index([submissionId])
+}
+
+// ---------------- Training and coaching ----------------
+
+enum CourseStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum VideoSource {
+  NONE
+  UPLOAD
+  LINK
+}
+
+/// A training course: a few short lessons, usually on one procedure.
+model TrainingCourse {
+  id                  String       @id @default(uuid()) @db.Uuid
+  title               String
+  description         String?
+  category            String       @default("Cleaning procedures")
+  status              CourseStatus @default(DRAFT)
+  /// Who must do it: everyone, these roles, these contract groups, these people (any match counts).
+  requiredForEveryone Boolean      @default(false)
+  requiredRoles       Role[]       @default([])
+  dueDate             DateTime?    @db.Date
+  createdById         String?      @db.Uuid
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  lessons        TrainingLesson[]
+  requiredGroups TrainingCourseGroup[]
+  requiredUsers  TrainingCourseUser[]
+
+  @@index([status])
+}
+
+model TrainingCourseGroup {
+  courseId String         @db.Uuid
+  course   TrainingCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  groupId  String         @db.Uuid
+  group    ContractGroup  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([courseId, groupId])
+  @@index([groupId])
+}
+
+model TrainingCourseUser {
+  courseId String         @db.Uuid
+  course   TrainingCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  userId   String         @db.Uuid
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  addedAt  DateTime       @default(now())
+
+  @@id([courseId, userId])
+  @@index([userId])
+}
+
+/// One lesson: a video (uploaded file or YouTube/Vimeo link), written steps and an optional quiz.
+model TrainingLesson {
+  id             String         @id @default(uuid()) @db.Uuid
+  courseId       String         @db.Uuid
+  course         TrainingCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  position       Int
+  title          String
+  body           String?
+  videoSource    VideoSource    @default(NONE)
+  /// UPLOAD: where the file is kept in file storage.
+  videoKey       String?        @unique
+  videoMime      String?
+  videoSizeBytes BigInt?
+  videoFileName  String?
+  /// LINK: the YouTube or Vimeo address.
+  videoUrl       String?
+  /// Quiz questions with the right answers (see packages/shared/src/training.ts).
+  quiz           Json           @default("[]")
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  completions TrainingLessonCompletion[]
+
+  @@index([courseId, position])
+}
+
+/// A person finished a lesson (watched it and passed its quiz).
+model TrainingLessonCompletion {
+  userId      String         @db.Uuid
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lessonId    String         @db.Uuid
+  lesson      TrainingLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  quizCorrect Int?
+  quizTotal   Int?
+  attempts    Int            @default(1)
+  completedAt DateTime       @default(now())
+
+  @@id([userId, lessonId])
+  @@index([lessonId])
 }

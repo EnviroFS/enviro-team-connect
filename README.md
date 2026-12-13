@@ -46,6 +46,17 @@ This code is owned by Enviro Facility Services.
 - Results and reports page, plus a "proof of clean" summary of which visits had their checklist done
 - Ready-made Enviro templates for schools, early learning centres and site inspections
 
+**Training and coaching**
+
+- Build short video courses on correct cleaning procedures: each lesson has a video (uploaded from a phone or
+  computer, or a YouTube / Vimeo link), numbered written steps and optional quiz questions
+- Choose who must do each course: everyone, certain roles, contract groups or named people (for coaching),
+  with a due date
+- Staff see "Training to do" on their phone, and can watch any published course from the training library
+  whenever they're unsure how to do a job
+- Progress per course and per person, including who is overdue
+- Ready-made courses: washroom cleaning, early learning centre hygiene and chemical safety
+
 See [docs/xero-setup.md](docs/xero-setup.md) to connect Xero, [docs/architecture.md](docs/architecture.md) for the technical design and
 [docs/brand.md](docs/brand.md) for colours.
 
