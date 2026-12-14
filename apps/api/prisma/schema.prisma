@@ -1,4 +1,4 @@
-// Enviro Team Connect database design.
+// Clean IQ database design.
 // Stage 0: people who can log in, their sessions, one-time links, and the audit log.
 // Stage 1: staff details, custom fields, sites, contract groups and the Xero connection.
 // Stage 2: roster, time clock, timesheets.

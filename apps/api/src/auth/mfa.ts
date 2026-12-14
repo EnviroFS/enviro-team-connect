@@ -3,7 +3,7 @@ import * as QRCode from 'qrcode';
 
 authenticator.options = { window: 1, step: 30, digits: 6 };
 
-export const MFA_ISSUER = 'Enviro Team Connect';
+export const MFA_ISSUER = 'Clean IQ';
 
 export function generateMfaSecret(): string {
   return authenticator.generateSecret(20);

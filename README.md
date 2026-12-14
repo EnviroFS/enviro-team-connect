@@ -1,4 +1,4 @@
-# Enviro Team Connect
+# Clean IQ
 
 The staff and operations platform for **Enviro Facility Services**: rosters, GPS time clock, cleaning
 checklists, quality inspections, messaging, client portal, incidents, equipment and reporting, built for

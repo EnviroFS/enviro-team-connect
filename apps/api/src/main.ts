@@ -6,7 +6,7 @@ async function bootstrap() {
   const config = loadConfig();
   const app = await createApp();
   await app.listen(config.PORT);
-  console.log(`Enviro Team Connect API running on http://localhost:${config.PORT}/api`);
+  console.log(`Clean IQ API running on http://localhost:${config.PORT}/api`);
 }
 
 void bootstrap();

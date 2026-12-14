@@ -110,7 +110,7 @@ function XeroSettings() {
             {status.connected
               ? `${status.tenantName}, connected by ${status.connectedBy ?? 'someone'} on ${new Date(status.connectedAt!).toLocaleDateString('en-AU')}.${status.lastSyncAt ? ` Last import ${new Date(status.lastSyncAt).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' })}.` : ''}`
               : status.configured
-                ? 'Connect once and Enviro Team Connect can read your staff list from Xero Payroll.'
+                ? 'Connect once and Clean IQ can read your staff list from Xero Payroll.'
                 : 'Xero app keys have not been added to the server yet. See the setup guide in the README.'}
           </p>
         </div>

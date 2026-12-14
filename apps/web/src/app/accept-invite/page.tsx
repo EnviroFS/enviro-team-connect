@@ -28,7 +28,7 @@ function AcceptForm() {
 
 export default function AcceptInvitePage() {
   return (
-    <AuthCard title="Welcome to the team" subtitle="Choose a password to finish setting up your Enviro Team Connect account.">
+    <AuthCard title="Welcome to the team" subtitle="Choose a password to finish setting up your Clean IQ account.">
       <Suspense>
         <AcceptForm />
       </Suspense>

@@ -60,7 +60,7 @@ export function refreshSession(): Promise<SessionInfo | null> {
   return refreshing;
 }
 
-/** Calls the Enviro Team Connect API, refreshing the sign-in once if it has expired. */
+/** Calls the Clean IQ API, refreshing the sign-in once if it has expired. */
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}, retry = true): Promise<T> {
   const headers = new Headers(init.headers);
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);

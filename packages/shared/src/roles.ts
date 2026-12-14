@@ -1,5 +1,5 @@
 /**
- * Who can do what in Enviro Team Connect.
+ * Who can do what in Clean IQ.
  * Order matters: earlier roles have more authority than later ones.
  */
 export const ROLES = ['OWNER', 'ADMIN', 'SUPERVISOR', 'TEAM_LEADER', 'CLEANER', 'CLIENT'] as const;

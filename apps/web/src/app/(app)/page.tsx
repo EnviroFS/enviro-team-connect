@@ -35,7 +35,7 @@ export default function DashboardPage() {
 
   return (
     <>
-      <PageHeader title={`${greeting()}, ${user?.firstName}`} description="Here's where Enviro Team Connect is up to." />
+      <PageHeader title={`${greeting()}, ${user?.firstName}`} description="Here's where Clean IQ is up to." />
       {canUseAssistant(user?.role) && <BriefCard />}
       <div className="mb-6 max-w-xl empty:hidden">
         <MyPoliciesCard />
