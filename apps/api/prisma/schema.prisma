@@ -107,6 +107,7 @@ model User {
   oneTimeTokens     OneTimeToken[]
   auditEntries      AuditLog[]                 @relation("AuditActor")
   groupMemberships  ContractGroupMember[]
+  clientContacts    ClientContact[]            @relation("ClientContactUser")
   xeroConnections   XeroConnection[]
   shifts            Shift[]                    @relation("ShiftUser")
   timeEntries       TimeEntry[]                @relation("TimeEntryUser")
@@ -263,6 +264,7 @@ model ContractGroup {
   portalMessages  PortalMessage[]
   portalFiles     PortalFile[]
   portalReads     PortalRead[]
+  clientContacts  ClientContact[]
 }
 
 model ContractGroupSite {
@@ -979,4 +981,26 @@ model EmailLog {
 
   @@index([portalItemId])
   @@index([createdAt])
+}
+
+/// One of a client's contacts for a contract (for example the business manager or maintenance), with the best phone
+/// number to call. A contact with a linked user who is a member of the group can use the client portal.
+model ClientContact {
+  id          String        @id @default(uuid()) @db.Uuid
+  groupId     String        @db.Uuid
+  group       ContractGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  name        String
+  /// Picked from a list: Principal, Business manager, Maintenance and so on.
+  position    String?
+  phone       String?
+  email       String?
+  /// Their client portal account, once they have been given access. Access itself is the group membership.
+  userId      String?       @db.Uuid
+  user        User?         @relation("ClientContactUser", fields: [userId], references: [id], onDelete: SetNull)
+  createdById String?       @db.Uuid
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@unique([groupId, userId])
+  @@index([groupId])
 }

@@ -165,6 +165,11 @@ last active Owner can't be demoted or suspended.
 - **Client contacts only reach the portal.** The auth guard closes every route to the `CLIENT` role unless its `@Roles`
   names `CLIENT` or it carries `@ClientAllowed()` (only the auth controller: sign out, password, `me`). New routes are
   therefore closed to clients by default.
+- **Client contacts** (`ClientContact`): each contract's contacts with a position picked from a list (Principal, Business
+  manager, Maintenance and so on), best phone number and email. The school (in the portal) and managers can add and edit
+  them. Ticking "Can use the client portal" creates or reuses a `CLIENT` account, adds it to the group and emails an
+  invite; unticking removes the group membership (and signs them out if they have no other contract). Nobody can remove
+  their own access. Client accounts added on the group page get a contact card automatically.
 - **Portal access** is per contract group: a client contact must be added to the group by hand (rules never give
   portal access) and the group must be active. Owners and admins manage every portal; supervisors only their groups.
 - **Clients see only what is shared** (`PortalItem`, never the original submission or its photos) and the conversation

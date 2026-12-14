@@ -1,6 +1,8 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, Res, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res, StreamableFile } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import {
+  clientContactSchema,
+  type ClientContactInput,
   portalFileBodySchema,
   portalFileQuerySchema,
   portalMessageSchema,
@@ -57,6 +59,31 @@ export class PortalController {
   @Roles(...PORTAL_USERS)
   items(@CurrentAuth() auth: AuthContext, @Param('groupId', new ParseUUIDPipe()) groupId: string) {
     return this.portal.items(auth, groupId);
+  }
+
+  @Get('groups/:groupId/contacts')
+  @Roles(...PORTAL_USERS)
+  contacts(@CurrentAuth() auth: AuthContext, @Param('groupId', new ParseUUIDPipe()) groupId: string) {
+    return this.portal.listContacts(auth, groupId);
+  }
+
+  @Post('groups/:groupId/contacts')
+  @Roles(...PORTAL_USERS)
+  addContact(@CurrentAuth() auth: AuthContext, @Param('groupId', new ParseUUIDPipe()) groupId: string, @Body(new ZodPipe(clientContactSchema)) body: ClientContactInput, @Req() req: Request) {
+    return this.portal.addContact(auth, groupId, body, req.ip ?? null);
+  }
+
+  @Patch('contacts/:id')
+  @Roles(...PORTAL_USERS)
+  updateContact(@CurrentAuth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string, @Body(new ZodPipe(clientContactSchema)) body: ClientContactInput, @Req() req: Request) {
+    return this.portal.updateContact(auth, id, body, req.ip ?? null);
+  }
+
+  @Delete('contacts/:id')
+  @HttpCode(204)
+  @Roles(...PORTAL_USERS)
+  removeContact(@CurrentAuth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string, @Req() req: Request) {
+    return this.portal.removeContact(auth, id, req.ip ?? null);
   }
 
   @Get('groups/:groupId/messages')

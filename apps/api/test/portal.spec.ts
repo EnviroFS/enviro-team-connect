@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import type { PrismaClient } from '@prisma/client';
 import { resetConfigCache } from '../src/config';
 import { MailService } from '../src/mail/mail.service';
-import { bootApp, createUser, resetDb, signIn, signInWithMfa } from './helpers';
+import { bootApp, createUser, PASSWORD, resetDb, signIn, signInWithMfa } from './helpers';
 
 const school = {
   name: 'Belconnen Primary School',
@@ -317,6 +317,86 @@ describe('End of major clean reports and the client portal', () => {
 
       const later = (await http().get(`/api/portal/groups/${group.id}/messages?after=${encodeURIComponent(clientView[0].createdAt)}`).set(as(client)).expect(200)).body;
       expect(later).toHaveLength(1);
+    });
+  });
+
+  describe('school contacts', () => {
+    const bm = { name: 'Sam Bursar', position: 'Business manager', phone: '02 6123 4567', email: 'Sam@Belconnen.test', portalAccess: true };
+    const maint = { name: 'Max Fixit', position: 'Maintenance', phone: '0412 345 678', email: '', portalAccess: false };
+
+    it('lets the school add a business manager and maintenance contact, and ticking portal access invites them', async () => {
+      // The existing client account shows up as a contact straight away.
+      const start = (await http().get(`/api/portal/groups/${group.id}/contacts`).set(as(client)).expect(200)).body;
+      expect(start).toEqual([expect.objectContaining({ name: 'bursar Test', email: 'bursar@belconnen.test', portalAccess: true, status: 'ACTIVE', isYou: true })]);
+
+      const added = (await http().post(`/api/portal/groups/${group.id}/contacts`).set(as(client)).send(bm).expect(201)).body;
+      expect(added.contact).toMatchObject({ name: 'Sam Bursar', position: 'Business manager', phone: '02 6123 4567', email: 'sam@belconnen.test', portalAccess: true, status: 'INVITED', isYou: false });
+      expect(added.invite).toMatchObject({ status: 'SENT', email: 'sam@belconnen.test' });
+      const invite = mail.outbox.find((m) => m.to === 'sam@belconnen.test')!;
+      expect(invite.subject).toBe('Your Enviro client portal access for ACT Education');
+      const token = /accept-invite\?token=([\w-]+)/.exec(invite.text)![1]!;
+
+      const noAccess = (await http().post(`/api/portal/groups/${group.id}/contacts`).set(as(client)).send(maint).expect(201)).body;
+      expect(noAccess).toMatchObject({ contact: { position: 'Maintenance', email: null, portalAccess: false, status: 'NONE' }, invite: null });
+      expect(mail.outbox).toHaveLength(1);
+
+      // The invited business manager signs up and can use the portal.
+      await http().post('/api/auth/invite/accept').send({ token, password: PASSWORD }).expect(200);
+      const sam = await signIn(http, 'sam@belconnen.test');
+      expect((await http().get('/api/portal/mine').set(as(sam)).expect(200)).body.map((g: { id: string }) => g.id)).toEqual([group.id]);
+      await http().post(`/api/portal/groups/${group.id}/messages`).set(as(sam)).send({ body: 'Hi from the business manager' }).expect(201);
+
+      // Managers see the same list, and email suggestions include the contacts with their positions.
+      const detail = (await http().get(`/api/portal/groups/${group.id}`).set(as(owner)).expect(200)).body;
+      expect(detail.contacts.map((c: { name: string; status: string }) => [c.name, c.status])).toEqual([
+        ['bursar Test', 'ACTIVE'],
+        ['Sam Bursar', 'ACTIVE'],
+        ['Max Fixit', 'NONE'],
+      ]);
+      expect(detail.suggestions).toContainEqual({ email: 'sam@belconnen.test', name: 'Sam Bursar (Business manager)', source: 'CLIENT_CONTACT' });
+
+      // Unticking takes access away and signs them out.
+      const samCard = added.contact.id;
+      const off = (await http().patch(`/api/portal/contacts/${samCard}`).set(as(client)).send({ ...bm, portalAccess: false }).expect(200)).body;
+      expect(off).toMatchObject({ contact: { portalAccess: false, status: 'NONE' }, invite: null });
+      await http().get('/api/portal/mine').set(as(sam)).expect(401);
+      const samAgain = await signIn(http, 'sam@belconnen.test');
+      expect((await http().get('/api/portal/mine').set(as(samAgain)).expect(200)).body).toEqual([]);
+      await http().get(`/api/portal/groups/${group.id}/messages`).set(as(samAgain)).expect(404);
+
+      // Ticking it again gives access back (no new account, they sign in as before).
+      const on = (await http().patch(`/api/portal/contacts/${samCard}`).set(as(owner)).send(bm).expect(200)).body;
+      expect(on).toMatchObject({ contact: { portalAccess: true, status: 'ACTIVE' }, invite: { status: 'SENT' } });
+      expect((await http().get('/api/portal/mine').set(as(samAgain)).expect(200)).body).toHaveLength(1);
+
+      const actions = (await prisma.auditLog.findMany({ where: { action: { startsWith: 'portal.' } }, orderBy: { createdAt: 'asc' } })).map((a) => a.action);
+      expect(actions).toEqual(['portal.contact_added', 'portal.access_granted', 'portal.contact_added', 'portal.access_removed', 'portal.contact_updated', 'portal.contact_updated', 'portal.access_granted']);
+    });
+
+    it('checks the details and keeps contacts to their own contract', async () => {
+      const bad = await http().post(`/api/portal/groups/${group.id}/contacts`).set(as(client)).send({ ...maint, position: 'Janitor' }).expect(400);
+      expect(bad.body.message).toMatch(/Choose their position/);
+      expect((await http().post(`/api/portal/groups/${group.id}/contacts`).set(as(client)).send({ ...maint, phone: '' }).expect(400)).body.message).toMatch(/phone/);
+      expect((await http().post(`/api/portal/groups/${group.id}/contacts`).set(as(client)).send({ ...maint, portalAccess: true }).expect(400)).body.message).toMatch(/Add their email/);
+      const staff = await http().post(`/api/portal/groups/${group.id}/contacts`).set(as(client)).send({ ...bm, email: 'cleaner@test.au' }).expect(400);
+      expect(staff.body.message).toMatch(/staff account/);
+      expect(await prisma.clientContact.count({ where: { name: 'Sam Bursar' } })).toBe(0);
+
+      const card = (await http().post(`/api/portal/groups/${group.id}/contacts`).set(as(client)).send(maint).expect(201)).body.contact;
+      await http().get(`/api/portal/groups/${group.id}/contacts`).set(as(otherClient)).expect(404);
+      await http().patch(`/api/portal/contacts/${card.id}`).set(as(otherClient)).send(maint).expect(404);
+      await http().delete(`/api/portal/contacts/${card.id}`).set(as(otherClient)).expect(404);
+      await http().get(`/api/portal/groups/${group.id}/contacts`).set(as(cleaner)).expect(403);
+
+      // Nobody can lock themselves out.
+      const me = (await http().get(`/api/portal/groups/${group.id}/contacts`).set(as(client)).expect(200)).body.find((c: { isYou: boolean }) => c.isYou);
+      const mine = { name: me.name, position: 'Business manager', phone: '0400 000 000', email: me.email };
+      await http().patch(`/api/portal/contacts/${me.id}`).set(as(client)).send({ ...mine, portalAccess: false }).expect(400);
+      await http().delete(`/api/portal/contacts/${me.id}`).set(as(client)).expect(400);
+      expect((await http().patch(`/api/portal/contacts/${me.id}`).set(as(client)).send({ ...mine, portalAccess: true }).expect(200)).body.contact).toMatchObject({ position: 'Business manager', portalAccess: true });
+
+      await http().delete(`/api/portal/contacts/${card.id}`).set(as(client)).expect(204);
+      expect((await http().get(`/api/portal/groups/${group.id}/contacts`).set(as(client)).expect(200)).body).toHaveLength(1);
     });
   });
 });

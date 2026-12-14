@@ -5,18 +5,17 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { uploadPortalFile } from '@/components/portal/files';
+import { ClientContacts } from '@/components/portal/ClientContacts';
 import { FileChip, PortalChat } from '@/components/portal/PortalChat';
 import { PortalItems } from '@/components/portal/PortalItems';
 import { EmailStatusList } from '@/components/portal/SendToClient';
-import { Alert, Badge, Modal, PageHeader, Spinner } from '@/components/ui';
+import { Alert, Modal, PageHeader, Spinner } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
 
 type Tab = 'messages' | 'shared' | 'contacts';
 
 export default function ClientPortalGroupPage() {
   const { id } = useParams<{ id: string }>();
-  const { user } = useAuth();
   const [d, setD] = useState<PortalGroupDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('messages');
@@ -47,10 +46,10 @@ export default function ClientPortalGroupPage() {
           </>
         }
       />
-      {d.contacts.length === 0 && (
+      {!d.contacts.some((c) => c.portalAccess) && (
         <div className="mb-4">
           <Alert kind="info">
-            No client contacts in this contract yet, so nobody can see this portal. Add them on the <Link className="font-semibold underline" href={`/groups/${d.group.id}`}>contract group page</Link>.
+            Nobody at the school has portal access yet. Add their contacts under <button className="font-semibold underline" onClick={() => setTab('contacts')}>Client contacts</button> and tick “Can use the client portal”.
           </Alert>
         </div>
       )}
@@ -70,29 +69,7 @@ export default function ClientPortalGroupPage() {
 
       {tab === 'messages' && <PortalChat groupId={d.group.id} asClient={false} readOnly={d.group.status !== 'ACTIVE'} />}
       {tab === 'shared' && <PortalItems items={d.items} asClient={false} onChange={(item) => setD({ ...d, items: d.items.map((x) => (x.id === item.id ? item : x)) })} />}
-      {tab === 'contacts' && (
-        <section className="card p-5">
-          {d.contacts.length === 0 ? (
-            <p className="text-sm text-neutral-500">No client contacts yet.</p>
-          ) : (
-            <ul className="divide-y divide-neutral-100">
-              {d.contacts.map((c) => (
-                <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span>
-                    <span className="font-medium">{c.name}</span> <span className="text-sm text-neutral-500">· {c.email}</span>
-                  </span>
-                  <Badge tone={c.status === 'ACTIVE' ? 'green' : c.status === 'INVITED' ? 'amber' : 'red'}>{c.status === 'ACTIVE' ? 'Signed up' : c.status === 'INVITED' ? 'Invited, not signed up yet' : 'Suspended'}</Badge>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="mt-4 text-sm text-neutral-600">
-            To add someone, invite them on the <Link className="font-medium text-brand-700 underline" href="/staff">Staff page</Link> with the role <em>Client contact</em>, then add them on the{' '}
-            <Link className="font-medium text-brand-700 underline" href={`/groups/${d.group.id}`}>contract group page</Link>
-            {user?.role === 'SUPERVISOR' ? ' (an owner or admin can do this)' : ''}.
-          </p>
-        </section>
-      )}
+      {tab === 'contacts' && <ClientContacts groupId={d.group.id} asClient={false} onChange={(contacts) => setD((cur) => (cur ? { ...cur, contacts } : cur))} />}
 
       {sharing && (
         <ShareDocument
