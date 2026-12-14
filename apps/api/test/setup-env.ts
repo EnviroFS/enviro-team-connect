@@ -15,3 +15,6 @@ process.env.XERO_CLIENT_SECRET = 'test-secret';
 process.env.XERO_LOGIN_URL = 'http://127.0.0.1:4599/authorize';
 process.env.XERO_IDENTITY_URL = 'http://127.0.0.1:4599';
 process.env.XERO_API_URL = 'http://127.0.0.1:4599';
+// A pretend Claude server runs on this port during the assistant tests. The real key is never used in tests.
+process.env.ANTHROPIC_API_KEY = '';
+process.env.ANTHROPIC_BASE_URL = 'http://127.0.0.1:4598';

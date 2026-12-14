@@ -6,6 +6,7 @@
 // Stage 4: chats, direct messages and announcements.
 // Training: courses of video lessons with quizzes, who must do them, and who has.
 // Policies: company policies and procedures that staff read and accept.
+// Assistant: Claude for managers (questions, drafting, daily briefs) and what it costs.
 
 generator client {
   provider = "prisma-client-js"
@@ -115,6 +116,9 @@ model User {
   announcementReads AnnouncementRead[]
   trainingRequired  TrainingCourseUser[]
   lessonCompletions TrainingLessonCompletion[]
+  assistantChats    AssistantConversation[]
+  assistantUsage    AssistantUsage[]
+  dailyBriefs       DailyBrief[]
   policySignoffs    PolicySignoff[]
 
   @@index([role])
@@ -776,21 +780,80 @@ model PolicyVersion {
 
 /// One person's sign-off on one version: sent, opened, accepted (with the name they typed).
 model PolicySignoff {
-  id               String        @id @default(uuid()) @db.Uuid
-  versionId        String        @db.Uuid
-  version          PolicyVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
-  userId           String        @db.Uuid
-  user             User          @relation(fields: [userId], references: [id], onDelete: Restrict)
-  sentAt           DateTime      @default(now())
-  dueAt            DateTime
-  viewedAt         DateTime?
-  acceptedAt       DateTime?
-  signedName       String?
-  acceptIp         String?
-  acceptUserAgent  String?
+  id              String        @id @default(uuid()) @db.Uuid
+  versionId       String        @db.Uuid
+  version         PolicyVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  userId          String        @db.Uuid
+  user            User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  sentAt          DateTime      @default(now())
+  dueAt           DateTime
+  viewedAt        DateTime?
+  acceptedAt      DateTime?
+  signedName      String?
+  acceptIp        String?
+  acceptUserAgent String?
   /// Set when a newer version replaced this one before it was accepted.
-  supersededAt     DateTime?
+  supersededAt    DateTime?
 
   @@unique([versionId, userId])
   @@index([userId, acceptedAt])
+}
+
+// ---------------- Assistant (Claude) ----------------
+
+enum AssistantFeature {
+  CHAT
+  DRAFT
+  BRIEF
+}
+
+/// One call to Claude and what it cost, so spending can be capped and reported.
+model AssistantUsage {
+  id               String           @id @default(uuid()) @db.Uuid
+  userId           String?          @db.Uuid
+  user             User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  feature          AssistantFeature
+  model            String
+  inputTokens      Int
+  outputTokens     Int
+  cacheReadTokens  Int              @default(0)
+  cacheWriteTokens Int              @default(0)
+  costUsd          Float
+  createdAt        DateTime         @default(now())
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+}
+
+/// A manager's conversation with the assistant. Private to that manager.
+model AssistantConversation {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title      String
+  /// The exact messages sent to and received from Claude, so the conversation can continue.
+  transcript Json     @default("[]")
+  /// When each turn happened (one entry per user question and per answer).
+  turnTimes  Json     @default("[]")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId, updatedAt])
+}
+
+/// The morning summary of what needs following up, one per manager per day.
+model DailyBrief {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date        DateTime @db.Date
+  /// The facts, worked out from the records (see packages/shared/src/assistant.ts).
+  facts       Json
+  /// Claude's written summary. Null when the assistant wasn't available.
+  summary     String?
+  aiStatus    String
+  model       String?
+  generatedAt DateTime @default(now())
+
+  @@unique([userId, date])
 }

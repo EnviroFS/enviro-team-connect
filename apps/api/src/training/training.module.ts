@@ -8,5 +8,6 @@ import { TrainingService } from './training.service';
   imports: [JwtModule.register({}), FormsModule],
   providers: [TrainingService],
   controllers: [TrainingController, MyTrainingController],
+  exports: [TrainingService],
 })
 export class TrainingModule {}

@@ -4,5 +4,5 @@ import { AnnouncementsService } from './announcements.service';
 import { ChatsService } from './chats.service';
 import { AnnouncementsController, ChatsController } from './messages.controller';
 
-@Module({ imports: [FormsModule], providers: [ChatsService, AnnouncementsService], controllers: [ChatsController, AnnouncementsController] })
+@Module({ imports: [FormsModule], providers: [ChatsService, AnnouncementsService], controllers: [ChatsController, AnnouncementsController], exports: [ChatsService, AnnouncementsService] })
 export class MessagesModule {}

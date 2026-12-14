@@ -3,7 +3,9 @@
 import { MAX_MESSAGE_LENGTH, ROLE_LABELS, type ChatDetail, type ChatMessage } from '@enviro/shared';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Modal, Spinner } from '@/components/ui';
+import { HelpMeWrite } from '@/components/assistant/HelpMeWrite';
 import { api, errorMessage } from '@/lib/api';
+import { canUseAssistant } from '@/lib/assistant';
 import { useAuth } from '@/lib/auth';
 import { timeLabel } from '@/lib/dates';
 import { shrinkPhoto, useApiImage } from '@/lib/images';
@@ -270,6 +272,7 @@ function Bubble({ m, mine, showName, canDelete, onDelete }: { m: ChatMessage; mi
 }
 
 function Composer({ chatId, onSent, onError }: { chatId: string; onSent: (m: ChatMessage) => void; onError: (e: string | null) => void }) {
+  const { user } = useAuth();
   const [text, setText] = useState('');
   const [photo, setPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -337,6 +340,7 @@ function Composer({ chatId, onSent, onError }: { chatId: string; onSent: (m: Cha
         <button type="button" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xl text-neutral-600 hover:bg-neutral-100" onClick={() => fileInput.current?.click()} aria-label="Add a photo" title="Add a photo">
           📷
         </button>
+        {canUseAssistant(user?.role) && <HelpMeWrite kind="MESSAGE" compact existingText={text} onUse={(d) => setText(d.body)} />}
         <textarea
           ref={box}
           rows={1}

@@ -130,3 +130,24 @@ last active Owner can't be demoted or suspended.
   in the audience is asked to accept the new one. People added to the audience later are sent the current version
   straight away; new starters show as "not yet sent" with a one-click catch-up.
 - Sent documents can't be deleted, only switched off, so the sign-off record is kept.
+
+## Claude assistant
+
+- **One gateway** (`apps/api/src/assistant/claude.service.ts`) holds the Anthropic client, checks the key, on/off
+  switch and monthly limit before every call, and records each call's tokens and cost in `AssistantUsage`.
+  Key: `ANTHROPIC_API_KEY` on the server, or pasted by the Owner (stored with the same AES-256-GCM key as
+  two-factor secrets). Default model `claude-opus-5-5` with adaptive thinking; effort `low` for drafts, `medium`
+  for briefs and questions. Opus and Sonnet requests use Anthropic's server-side refusal fallback
+  (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`).
+- **Facts first.** `BriefFactsService` works out the follow-up list straight from the database (no AI), scoped to
+  the manager (supervisors: their contract groups). Claude only writes the summary on top, so the list is still
+  complete when Claude is off, over budget or failing. Briefs are prepared by an in-process timer every few minutes
+  after the brief time (weekdays by default), one per manager per day (`DailyBrief`).
+- **Questions** use the Messages API with a manual tool loop (at most 8 steps; the last forces an answer) over
+  read-only, strict-schema lookups in `chat-tools.ts`. Every lookup goes through the manager's scope. Drafts come
+  back through a `prepare_draft` tool and are shown as cards; nothing is ever sent or changed by Claude.
+  The full message history is kept on `AssistantConversation.transcript` (thinking blocks included, as the API
+  requires) and is private to its owner.
+- **Data minimisation.** Lookups return names, roles, sites, times, scores and progress only: no emails, phone
+  numbers, addresses, GPS points or photos.
+- Tests run against a pretend Claude server (`apps/api/test/assistant.spec.ts`).

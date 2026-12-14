@@ -21,6 +21,13 @@ const envSchema = z.object({
   UPLOAD_DIR: z.string().min(1).default('./uploads'),
   /** Largest training video accepted, in megabytes. */
   TRAINING_VIDEO_MAX_MB: z.coerce.number().int().positive().max(10_240).default(1024),
+  /**
+   * Claude (Anthropic) API key for the manager assistant. Optional: the Owner can instead paste a key
+   * in Settings > Claude assistant. A key set here wins over the one in the app.
+   */
+  ANTHROPIC_API_KEY: z.string().optional().default(''),
+  /** Only for tests (a pretend Claude server). Leave blank. */
+  ANTHROPIC_BASE_URL: z.string().url().optional(),
   COOKIE_SECURE: z
     .string()
     .optional()

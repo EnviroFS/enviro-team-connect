@@ -26,6 +26,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { label: 'Dashboard', href: '/', icon: '◧' },
       { label: 'My shifts and clock-on', href: '/clock', icon: '⏱' },
+      { label: 'Claude assistant', href: '/assistant', icon: '✨', roles: ['OWNER', 'ADMIN', 'SUPERVISOR'] },
     ],
   },
   {
@@ -71,6 +72,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: 'Settings',
     items: [
+      { label: 'Claude assistant', href: '/settings/assistant', icon: '✨', roles: ['OWNER', 'ADMIN'] },
       { label: 'Xero', href: '/settings/xero', icon: '🔗', roles: ['OWNER', 'ADMIN'] },
       { label: 'Public holidays', href: '/settings/public-holidays', icon: '🎉', roles: ['OWNER', 'ADMIN'] },
       { label: 'Custom fields', href: '/settings/custom-fields', icon: '✎', roles: ['OWNER', 'ADMIN'] },

@@ -3,9 +3,11 @@
 import type { Paginated, PublicUser } from '@enviro/shared';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { BriefCard } from '@/components/assistant/BriefCard';
 import { MyPoliciesCard } from '@/components/policies/MyPoliciesCard';
 import { PageHeader } from '@/components/ui';
 import { api } from '@/lib/api';
+import { canUseAssistant } from '@/lib/assistant';
 import { useAuth } from '@/lib/auth';
 
 const ROADMAP = [
@@ -34,6 +36,7 @@ export default function DashboardPage() {
   return (
     <>
       <PageHeader title={`${greeting()}, ${user?.firstName}`} description="Here's where Enviro Team Connect is up to." />
+      {canUseAssistant(user?.role) && <BriefCard />}
       <div className="mb-6 max-w-xl empty:hidden">
         <MyPoliciesCard />
       </div>

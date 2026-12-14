@@ -57,6 +57,17 @@ This code is owned by Enviro Facility Services.
 - Progress per course and per person, including who is overdue
 - Ready-made courses: washroom cleaning, early learning centre hygiene and chemical safety
 
+**Claude assistant for managers**
+
+- A daily brief each weekday morning for Owners, Admins and Supervisors: missed and late clock-ons, open shifts,
+  timesheets waiting, failed inspections and checklist problems, unread messages, unconfirmed announcements,
+  overdue training and policy sign-offs, with Claude's short written summary of what to do first
+- "Ask Claude": questions about staff, rosters, hours, quality, training and policies, answered from your records
+  (it can look things up but never change anything)
+- "Write a message" and a "Help me write" button in announcements and chats, for drafts you check and send yourself
+- The Owner adds the Anthropic key, picks the model and sets a monthly spending limit; spending is shown by
+  feature and by person. See [docs/claude-assistant.md](docs/claude-assistant.md)
+
 See [docs/xero-setup.md](docs/xero-setup.md) to connect Xero, [docs/architecture.md](docs/architecture.md) for the technical design and
 [docs/brand.md](docs/brand.md) for colours.
 
