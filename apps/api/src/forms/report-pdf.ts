@@ -1,5 +1,6 @@
 import PDFDocument from 'pdfkit';
 import { buildMajorCleanPdf } from './major-clean-pdf';
+import { drawStars, starsWidth } from './pdf-stars';
 import { answerLabel, BUSINESS_TZ, FORM_KIND_LABELS, formatPercent, isIssue, isVisible, itemIndex, type Submission } from '@enviro/shared';
 
 const GREEN = '#396032';
@@ -206,8 +207,15 @@ export function buildReportPdf(input: ReportInput): Promise<Buffer> {
         const rowY = doc.y;
         doc.font('Helvetica').fontSize(10).fillColor(INK).text(item.label, left, rowY, { width: width - 170 });
         const afterLabel = doc.y;
-        doc.font('Helvetica-Bold').fillColor(flagged ? RED : INK).text(answerText, left + width - 160, rowY, { width: 160, align: 'right' });
-        doc.y = Math.max(afterLabel, doc.y);
+        if (item.type === 'RATING' && typeof a?.value === 'number') {
+          const sw = starsWidth(12);
+          drawStars(doc, left + width - 40 - sw, rowY, a.value, 12, flagged ? RED : undefined);
+          doc.font('Helvetica-Bold').fontSize(10).fillColor(flagged ? RED : INK).text(`${a.value}/5`, left + width - 34, rowY + 1, { width: 34, align: 'right' });
+          doc.y = Math.max(afterLabel, rowY + 16);
+        } else {
+          doc.font('Helvetica-Bold').fillColor(flagged ? RED : INK).text(answerText, left + width - 160, rowY, { width: 160, align: 'right' });
+          doc.y = Math.max(afterLabel, doc.y);
+        }
       }
       if (a?.note) doc.font('Helvetica-Oblique').fontSize(9).fillColor(GREY).text(`Note: ${a.note}`, left + 10, doc.y, { width: width - 10 });
       const pics = usable(a?.photoIds);

@@ -1,6 +1,7 @@
 import PDFDocument from 'pdfkit';
 import { answerLabel, BUSINESS_TZ, isIssue, isVisible, itemIndex } from '@enviro/shared';
 import type { ReportInput } from './report-pdf';
+import { drawStars, starsWidth } from './pdf-stars';
 
 const GREEN = '#396032';
 const DARK_GREEN = '#233C1F';
@@ -145,8 +146,9 @@ export function buildMajorCleanPdf({ submission: s, site, photos, attachmentMime
       if (longText) {
         doc.font('Helvetica').fontSize(10).fillColor(INK).text(answer, left + 10, doc.y + 3, { width: width - 20 });
       } else if (isRating) {
-        doc.font('Helvetica-Bold').fontSize(11).fillColor(flagged ? RED : INK).text(String(a!.value), left + width - 110, rowY - 2, { width: 100, align: 'right' });
-        doc.font('Helvetica').fontSize(8).fillColor(GREY).text('From 1 to 5', left + width - 110, rowY + 11, { width: 100, align: 'right' });
+        const sw = starsWidth(13);
+        drawStars(doc, left + width - 10 - sw, rowY - 1, a!.value as number, 13, flagged ? RED : undefined);
+        doc.font('Helvetica').fontSize(8).fillColor(flagged ? RED : GREY).text(`${a!.value} out of 5`, left + width - 110, rowY + 15, { width: 100, align: 'right' });
         doc.y = Math.max(afterLabel, rowY + 22);
       } else if (answer) {
         doc.font('Helvetica-Bold').fontSize(10).fillColor(flagged ? RED : INK).text(answer, left + width - 120, rowY, { width: 110, align: 'right' });

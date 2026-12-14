@@ -143,8 +143,8 @@ function schoolInspection(): FormTemplateInput {
         id: 'toilets',
         title: 'Toilets and amenities',
         items: [
-          item('PASS_FAIL', 'Toilets and urinals clean, no odour', { id: 'tlt-clean', weight: 3 }),
-          item('PASS_FAIL', 'Consumables stocked', { id: 'tlt-stock' }),
+          rate('Toilets and urinals clean, no odour', { id: 'tlt-clean', weight: 3 }),
+          rate('Consumables stocked', { id: 'tlt-stock' }),
           rate('Floors', { id: 'tlt-floors', weight: 2 }),
           rate('Basins, mirrors and fittings', { id: 'tlt-basins' }),
           item('PHOTO', 'Photos', { id: 'tlt-photos', required: false }),
@@ -155,9 +155,9 @@ function schoolInspection(): FormTemplateInput {
         id: 'safety',
         title: 'Safety and equipment',
         items: [
-          item('PASS_FAIL', 'Chemicals stored and labelled correctly', { id: 'saf-chem', weight: 2 }),
-          item('PASS_FAIL', 'Cleaner’s room tidy and locked', { id: 'saf-room' }),
-          item('PASS_FAIL', 'Equipment in good condition', { id: 'saf-equip' }),
+          rate('Chemicals stored and labelled correctly', { id: 'saf-chem', weight: 2 }),
+          rate('Cleaner’s room tidy and locked', { id: 'saf-room' }),
+          rate('Equipment in good condition', { id: 'saf-equip' }),
         ],
       },
       {

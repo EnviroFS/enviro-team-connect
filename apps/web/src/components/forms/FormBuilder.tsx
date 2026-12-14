@@ -34,7 +34,7 @@ const TYPE_ICONS: Record<ItemType, string> = {
 export function blankItem(kind: FormKind): FormItem {
   return {
     id: newItemId(),
-    type: kind === 'INSPECTION' ? 'RATING' : kind === 'CHECKLIST' || kind === 'MAJOR_CLEAN' ? 'CHECK' : 'TEXT',
+    type: kind === 'INSPECTION' || kind === 'MAJOR_CLEAN' ? 'RATING' : kind === 'CHECKLIST' ? 'CHECK' : 'TEXT',
     label: '',
     help: null,
     required: kind !== 'FORM',

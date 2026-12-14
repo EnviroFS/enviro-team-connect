@@ -162,8 +162,8 @@ async function main() {
     // Two inspections by the supervisor last week.
     const insSections = inspection.sections as unknown as FormSection[];
     for (const [i, ratings] of [
-      [0, [5, 4, 5, 'PASS', 'PASS', 4, 5, 4, 4, 5, 'PASS', 'PASS', 'PASS']],
-      [1, [4, 3, 4, 'PASS', 'FAIL', 2, 3, 4, 4, 4, 'PASS', 'PASS', 'FAIL']],
+      [0, [5, 4, 5, 5, 5, 4, 5, 4, 4, 5, 5, 5, 5]],
+      [1, [4, 3, 4, 5, 2, 2, 3, 4, 4, 4, 5, 4, 2]],
     ] as const) {
       const answers: Answers = {};
       let k = 0;
@@ -171,7 +171,7 @@ async function main() {
         for (const item of sec.items) {
           if (['RATING', 'PASS_FAIL'].includes(item.type)) {
             const v = ratings[k++];
-            const bad = v === 'FAIL' || (typeof v === 'number' && v <= 2);
+            const bad = v <= 2;
             answers[item.id] = { value: v, note: bad ? (item.type === 'RATING' ? 'Floor not mopped behind the door, grime build-up' : 'Fixing needed, follow up with the team') : null };
           }
         }
