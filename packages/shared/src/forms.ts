@@ -6,18 +6,31 @@ import { z } from 'zod';
  * each holding questions ("items"). The same rules below check answers on the phone and on the server.
  */
 
-export const FORM_KINDS = ['CHECKLIST', 'INSPECTION', 'FORM'] as const;
+export const FORM_KINDS = ['CHECKLIST', 'INSPECTION', 'MAJOR_CLEAN', 'FORM'] as const;
 export type FormKind = (typeof FORM_KINDS)[number];
 export const FORM_KIND_LABELS: Record<FormKind, string> = {
   CHECKLIST: 'Cleaning checklist',
   INSPECTION: 'Quality inspection',
+  MAJOR_CLEAN: 'End of major clean report',
   FORM: 'Other form',
 };
 export const FORM_KIND_HELP: Record<FormKind, string> = {
   CHECKLIST: 'Cleaners tick these off on their phone during a shift. Shows up when they clock on at an assigned site.',
   INSPECTION: 'Supervisors and team leaders score a site area by area. Gives a percentage and a client-ready PDF report.',
+  MAJOR_CLEAN:
+    'Managers record a holiday or end-of-term major clean room by room, with before and after photos and a sign-off. Gives a branded PDF you can send to the school and its client portal.',
   FORM: 'Anything else: supply orders, hazard notes, key handovers. Any staff member can fill these in.',
 };
+
+/** Kinds only managers (team leader and up) can fill in, always for a chosen site. */
+export const MANAGER_FORM_KINDS: readonly FormKind[] = ['INSPECTION', 'MAJOR_CLEAN'];
+/** Kinds whose PDF report can be sent to the client (portal and email). */
+export const CLIENT_REPORT_KINDS: readonly FormKind[] = ['INSPECTION', 'MAJOR_CLEAN'];
+
+/** For photo questions on a major clean report: is it the "before" or "after" shot? Shown side by side in the PDF. */
+export const PHOTO_STAGES = ['BEFORE', 'AFTER'] as const;
+export type PhotoStage = (typeof PHOTO_STAGES)[number];
+export const PHOTO_STAGE_LABELS: Record<PhotoStage, string> = { BEFORE: 'Before', AFTER: 'After' };
 
 export const ITEM_TYPES = ['CHECK', 'PASS_FAIL', 'RATING', 'YES_NO', 'TEXT', 'NUMBER', 'DATE', 'DROPDOWN', 'PHOTO', 'SIGNATURE', 'INSTRUCTION'] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
@@ -78,6 +91,8 @@ export const formItemSchema = z.object({
   weight: z.number().int().min(1).max(5).default(1),
   /** Choices for "Pick from a list". */
   options: z.array(z.string().trim().min(1).max(100)).max(50).default([]),
+  /** Photo questions only: marks a "before" or "after" photo so reports can show them side by side. */
+  photoStage: z.enum(PHOTO_STAGES).nullable().optional(),
   /** Only show this question when an earlier answer matches. */
   showIf: z.object({ itemId: id, equals: z.string().max(100) }).nullable().optional(),
 });
@@ -102,6 +117,7 @@ export function templateProblems(sections: FormSection[]): string[] {
     for (const item of s.items) {
       count++;
       if (seen.has(item.id)) problems.push(`Two questions share the id "${item.id}"`);
+      if (item.photoStage && item.type !== 'PHOTO') problems.push(`"${item.label}" isn't a photo question, so it can't be marked before or after`);
       if (item.type === 'DROPDOWN' && item.options.length < 2) problems.push(`"${item.label}" needs at least two choices`);
       if (item.showIf) {
         const src = seen.get(item.showIf.itemId);
@@ -399,6 +415,8 @@ export interface MyForms {
   site: { id: string; name: string } | null;
   checklists: { template: FormTemplateSummary; submission: SubmissionSummary | null }[];
   inspections: FormTemplateSummary[];
+  /** End of major clean reports (managers only). */
+  majorCleans: FormTemplateSummary[];
   forms: FormTemplateSummary[];
   drafts: SubmissionSummary[];
   /** Sites they can run an inspection at. */

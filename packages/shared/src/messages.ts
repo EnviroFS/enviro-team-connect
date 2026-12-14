@@ -123,6 +123,8 @@ export interface ChatMessage {
 export interface UnreadCounts {
   chats: number;
   announcements: number;
+  /** Client portal messages waiting (owners, admins and supervisors). */
+  portal: number;
 }
 
 export interface DirectoryPerson extends ChatPerson {

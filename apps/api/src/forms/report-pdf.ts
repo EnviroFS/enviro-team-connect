@@ -56,7 +56,7 @@ export function buildReportPdf({ submission: s, site, photos, attachmentMime }: 
     doc.font('Helvetica-Bold').fillColor(GREY).text(`${label}  `, { continued: true }).font('Helvetica').fillColor(INK).text(value);
   };
   if (site) detail('Site', `${site.name}, ${site.addressLine}, ${site.suburb} ${site.state} ${site.postcode}`);
-  detail(s.kind === 'INSPECTION' ? 'Inspected by' : 'Completed by', s.by.name);
+  detail(s.kind === 'INSPECTION' ? 'Inspected by' : s.kind === 'MAJOR_CLEAN' ? 'Signed off by' : 'Completed by', s.by.name);
   detail('Date', when.format(new Date(s.submittedAt ?? s.startedAt)));
 
   // Score
@@ -80,7 +80,7 @@ export function buildReportPdf({ submission: s, site, photos, attachmentMime }: 
     // Area scores
     const scored = score.sections.filter((x) => x.percent != null);
     if (scored.length > 1) {
-      doc.font('Helvetica-Bold').fontSize(12).fillColor(DARK_GREEN).text('Score by area', left);
+      doc.font('Helvetica-Bold').fontSize(12).fillColor(DARK_GREEN).text(s.kind === 'INSPECTION' ? 'Score by area' : 'Completed by area', left);
       doc.moveDown(0.3);
       for (const sec of scored) {
         ensure(20);
@@ -111,10 +111,56 @@ export function buildReportPdf({ submission: s, site, photos, attachmentMime }: 
     }
   }
 
+  const usable = (ids: string[] | undefined) => (ids ?? []).filter((pid) => photos.has(pid) && /jpeg|png/.test(attachmentMime.get(pid) ?? ''));
+
+  /** Before and after photos side by side, so the school can compare each spot. */
+  const beforeAfter = (before: string[], after: string[]) => {
+    const gap = 12;
+    const colW = (width - gap) / 2;
+    const h = 170;
+    ensure(h + 40);
+    doc.moveDown(0.3);
+    const drawLabels = () => {
+      const ly = doc.y;
+      doc.font('Helvetica-Bold').fontSize(9).fillColor(GREY).text('BEFORE', left, ly, { width: colW, lineBreak: false });
+      doc.text('AFTER', left + colW + gap, ly, { width: colW, lineBreak: false });
+      doc.y = ly + 13;
+    };
+    drawLabels();
+    const rows = Math.max(before.length, after.length);
+    for (let r = 0; r < rows; r++) {
+      if (doc.y + h + 6 > bottom()) {
+        doc.addPage();
+        drawLabels();
+      }
+      const y = doc.y;
+      for (const [col, list] of [[0, before], [1, after]] as const) {
+        const x = left + col * (colW + gap);
+        const pid = list[r];
+        if (pid) {
+          try {
+            doc.image(photos.get(pid)!, x, y, { fit: [colW, h], align: 'center', valign: 'center' });
+          } catch {
+            // Skip an unreadable picture.
+          }
+        } else {
+          doc.rect(x, y, colW, h).fill('#F5F5F5');
+          doc.font('Helvetica').fontSize(9).fillColor(GREY).text('No photo', x, y + h / 2 - 5, { width: colW, align: 'center', lineBreak: false });
+        }
+        doc.rect(x, y, colW, h).lineWidth(0.5).stroke(LINE);
+      }
+      doc.y = y + h + 6;
+    }
+  };
+
   // Full detail, area by area
   const thumb = 120;
   for (const sec of s.sections) {
     const items = sec.items.filter((i) => isVisible(i, s.answers, byId));
+    const staged = (stage: 'BEFORE' | 'AFTER') => items.filter((i) => i.type === 'PHOTO' && i.photoStage === stage);
+    const beforeIds = staged('BEFORE').flatMap((i) => usable(s.answers[i.id]?.photoIds));
+    const afterIds = staged('AFTER').flatMap((i) => usable(s.answers[i.id]?.photoIds));
+    const pairUp = beforeIds.length > 0 || afterIds.length > 0;
     if (!items.length) continue;
     doc.moveDown(0.8);
     ensure(50);
@@ -127,6 +173,8 @@ export function buildReportPdf({ submission: s, site, photos, attachmentMime }: 
 
     for (const item of items) {
       const a = s.answers[item.id];
+      // Before and after photos are shown together at the end of the area.
+      if (pairUp && item.type === 'PHOTO' && item.photoStage) continue;
       if (item.type === 'INSTRUCTION') {
         ensure(20);
         doc.font('Helvetica-Oblique').fontSize(9).fillColor(GREY).text(item.label, left, doc.y, { width });
@@ -141,7 +189,7 @@ export function buildReportPdf({ submission: s, site, photos, attachmentMime }: 
       doc.font('Helvetica-Bold').fillColor(flagged ? RED : INK).text(answerLabel(item, a, { stars: false }), left + width - 160, rowY, { width: 160, align: 'right' });
       doc.y = Math.max(afterLabel, doc.y);
       if (a?.note) doc.font('Helvetica-Oblique').fontSize(9).fillColor(GREY).text(`Note: ${a.note}`, left + 10, doc.y, { width: width - 10 });
-      const pics = (a?.photoIds ?? []).filter((pid) => photos.has(pid) && /jpeg|png/.test(attachmentMime.get(pid) ?? ''));
+      const pics = usable(a?.photoIds);
       if (pics.length) {
         const h = item.type === 'SIGNATURE' ? 60 : thumb;
         const w = item.type === 'SIGNATURE' ? 180 : thumb;
@@ -163,6 +211,7 @@ export function buildReportPdf({ submission: s, site, photos, attachmentMime }: 
       doc.moveTo(left, doc.y + 3).lineTo(left + width, doc.y + 3).lineWidth(0.5).stroke(LINE);
       doc.y += 7;
     }
+    if (pairUp) beforeAfter(beforeIds, afterIds);
   }
 
   // Footer on every page

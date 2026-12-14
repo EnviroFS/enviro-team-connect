@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import {
   addDays,
   answerProblems,
+  MANAGER_FORM_KINDS,
   itemIndex,
   MAX_PHOTO_BYTES,
   MAX_PHOTOS_PER_ITEM,
@@ -113,7 +114,7 @@ export class SubmissionsService {
       entry
         ? this.prisma.formTemplate.findMany({ where: { kind: 'CHECKLIST', status: 'ACTIVE', sites: { some: { siteId: entry.siteId } } }, include: COUNTS, orderBy: { name: 'asc' } })
         : [],
-      this.prisma.formTemplate.findMany({ where: { kind: { in: isManager ? ['INSPECTION', 'FORM'] : ['FORM'] }, status: 'ACTIVE' }, include: COUNTS, orderBy: { name: 'asc' } }),
+      this.prisma.formTemplate.findMany({ where: { kind: { in: isManager ? ['INSPECTION', 'MAJOR_CLEAN', 'FORM'] : ['FORM'] }, status: 'ACTIVE' }, include: COUNTS, orderBy: { name: 'asc' } }),
       this.prisma.formSubmission.findMany({ where: { userId: auth.userId, status: 'IN_PROGRESS' }, include: summaryInclude, orderBy: { startedAt: 'desc' } }),
       isManager ? this.visibleSiteIds(auth) : Promise.resolve([] as string[]),
     ]);
@@ -130,6 +131,7 @@ export class SubmissionsService {
         return { template: templateSummary(t), submission: s ? toSummary(s) : null };
       }),
       inspections: otherRows.filter((t) => t.kind === 'INSPECTION').map(templateSummary),
+      majorCleans: otherRows.filter((t) => t.kind === 'MAJOR_CLEAN').map(templateSummary),
       forms: otherRows.filter((t) => t.kind === 'FORM').map(templateSummary),
       drafts: drafts.map(toSummary),
       inspectionSites,
@@ -144,6 +146,7 @@ export class SubmissionsService {
     let siteId = input.siteId ?? null;
 
     if (t.kind === 'INSPECTION' && !isManager) throw new ForbiddenException('Only supervisors and team leaders can do inspections');
+    if (t.kind === 'MAJOR_CLEAN' && !isManager) throw new ForbiddenException('Only managers can do major clean reports');
     if (t.kind === 'CHECKLIST') {
       if (!siteId) siteId = entry?.siteId ?? null;
       if (!siteId) throw new BadRequestException('Clock on at the site first, then open its checklist.');
@@ -152,7 +155,7 @@ export class SubmissionsService {
         if (!t.sites.some((s) => s.siteId === siteId)) throw new ForbiddenException('This checklist isn’t used at your site');
       }
     }
-    if (t.kind === 'INSPECTION' && !siteId) throw new BadRequestException('Pick the site you’re inspecting');
+    if (MANAGER_FORM_KINDS.includes(t.kind) && !siteId) throw new BadRequestException(t.kind === 'INSPECTION' ? 'Pick the site you’re inspecting' : 'Pick the site that had the major clean');
     if (t.kind === 'FORM' && !siteId && entry) siteId = entry.siteId;
 
     if (siteId) {

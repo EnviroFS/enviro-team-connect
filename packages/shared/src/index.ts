@@ -15,3 +15,4 @@ export * from './training-starter';
 export * from './messages';
 export * from './policies';
 export * from './assistant';
+export * from './portal';
