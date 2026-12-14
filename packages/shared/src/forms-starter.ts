@@ -193,6 +193,17 @@ function majorCleanReport(): FormTemplateInput {
       'Summer break or end-of-term major clean. Rate each item 1 to 5 and add photos as you walk the site, note any maintenance faults, then sign off and send the PDF to the school.',
     passMark: null,
     sections: [
+      {
+        id: 'cover',
+        title: 'Front of the school',
+        items: [
+          item('PHOTO', 'Photo of the front of the school', {
+            id: 'cover-photo',
+            photoStage: 'COVER',
+            help: 'Take one wide photo of the front of the school. It goes large at the top of the report.',
+          }),
+        ],
+      },
       area('ent', 'Entrances/Foyers/Lobbies', ['Building Glass - Doors/Windows', 'Ceiling/Walls/Doors - Free of Cobwebs', 'Floors - Carpets/Hard Surfaces', 'Bins - Liners/Recycling/Waste']),
       area('kit', 'Kitchens', ['Basins/Bins/Dispensers/Sinks/Splash Back', 'Fridges - Top of the Fridge/Outside', 'Bench Tops/Cupboards/Stove Tops/Ovens', 'Floors - Hard Surface/Carpets']),
       area('tlt', 'Toilets/Showers', [

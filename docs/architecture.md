@@ -161,7 +161,7 @@ last active Owner can't be demoted or suspended.
   with photos on each item, then Observations and a manager signature. Ratings on major clean reports score as points
   out of 5 (`RATING_POINTS_KINDS`), so a 4 earns 4/5. The PDF (`major-clean-pdf.ts`) has a summary table (score,
   flagged items, site, date, prepared by, report number), per-area scores, numbered photo thumbnails and photo pages at
-  the end. Photo questions can still be marked `photoStage: BEFORE | AFTER`. Optional questions left blank are left out.
+  the end. Photo questions can be marked `photoStage: BEFORE | AFTER | COVER`; the first cover photo (the front of the school in the starter) is shown large under the report heading. Optional questions left blank are left out.
 - **Client contacts only reach the portal.** The auth guard closes every route to the `CLIENT` role unless its `@Roles`
   names `CLIENT` or it carries `@ClientAllowed()` (only the auth controller: sign out, password, `me`). New routes are
   therefore closed to clients by default.

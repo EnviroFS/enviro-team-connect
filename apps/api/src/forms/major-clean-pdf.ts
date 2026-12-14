@@ -1,5 +1,5 @@
 import PDFDocument from 'pdfkit';
-import { answerLabel, BUSINESS_TZ, isIssue, isVisible, itemIndex } from '@enviro/shared';
+import { answerLabel, BUSINESS_TZ, coverPhotoId, type FormItem, isIssue, isVisible, itemIndex } from '@enviro/shared';
 import type { ReportInput } from './report-pdf';
 import { drawStars, starsWidth } from './pdf-stars';
 
@@ -38,13 +38,16 @@ export function buildMajorCleanPdf({ submission: s, site, photos, attachmentMime
   const usable = (ids: string[] | undefined) => (ids ?? []).filter((pid) => photos.has(pid) && /jpeg|png/.test(attachmentMime.get(pid) ?? ''));
   const byId = itemIndex(s.sections);
   const score = s.score;
+  const isCover = (i: FormItem) => i.type === 'PHOTO' && i.photoStage === 'COVER';
+  const cover = coverPhotoId(s.sections, s.answers);
+  const coverPhoto = cover && usable([cover]).length ? photos.get(cover)! : null;
 
   // Every photo gets a number, in the order it appears, so "Photo 12" means the same in the body and the photo pages.
   const numbered: { id: string; caption: string }[] = [];
   const photoNo = new Map<string, number>();
   for (const sec of s.sections) {
     for (const item of sec.items) {
-      if (!isVisible(item, s.answers, byId) || item.type === 'SIGNATURE') continue;
+      if (!isVisible(item, s.answers, byId) || item.type === 'SIGNATURE' || isCover(item)) continue;
       for (const pid of usable(s.answers[item.id]?.photoIds)) {
         numbered.push({ id: pid, caption: `${sec.title}: ${item.label}` });
         photoNo.set(pid, numbered.length);
@@ -64,6 +67,22 @@ export function buildMajorCleanPdf({ submission: s, site, photos, attachmentMime
   doc.font('Helvetica').fontSize(11).fillColor(GREY).text(`${day.format(new Date(s.submittedAt ?? s.startedAt))} / ${s.by.name}`, left, subY, { width: width - 100 });
   doc.font('Helvetica-Bold').fillColor(s.status === 'SUBMITTED' ? GREEN : AMBER).text(s.status === 'SUBMITTED' ? 'Complete' : 'Draft', left + width - 100, subY, { width: 100, align: 'right' });
   doc.y = subY + 26;
+
+  // Cover photo (for example the front of the school), large under the heading.
+  if (coverPhoto) {
+    const h = 240;
+    const y = doc.y;
+    try {
+      doc.save();
+      doc.rect(left, y, width, h).clip();
+      doc.image(coverPhoto, left, y, { cover: [width, h], align: 'center', valign: 'center' });
+      doc.restore();
+      doc.y = y + h + 16;
+    } catch {
+      doc.restore();
+      doc.y = y;
+    }
+  }
 
   // Summary table
   const rowH = 30;
@@ -116,7 +135,7 @@ export function buildMajorCleanPdf({ submission: s, site, photos, attachmentMime
   const gap = 8;
   const perRow = Math.floor((width + gap) / (thumb + gap));
   for (const sec of s.sections) {
-    const items = sec.items.filter((i) => isVisible(i, s.answers, byId));
+    const items = sec.items.filter((i) => isVisible(i, s.answers, byId) && !isCover(i));
     const shown = items.filter((i) => i.required || i.type === 'INSTRUCTION' || hasContent(s.answers[i.id]));
     if (!shown.length) continue;
     // Areas with photos start a new page, like the SafetyCulture layout; short text-only areas follow on.

@@ -131,8 +131,9 @@ describe('End of major clean reports and the client portal', () => {
       expect(mc.name).toBe('End of major clean report');
       const full = (await http().get(`/api/forms/${mc.id}`).set(as(owner)).expect(200)).body;
       // Laid out like the SafetyCulture summer break report: areas of 1–5 ratings, then observations and a sign-off.
-      expect(full.sections.map((x: { title: string }) => x.title)).toEqual(['Entrances/Foyers/Lobbies', 'Kitchens', 'Toilets/Showers', 'Offices/Labs/Open Areas/Classrooms/Stairs', 'Observations', 'Sign-off']);
-      expect(full.sections[0].items.every((i: { type: string }) => i.type === 'RATING')).toBe(true);
+      expect(full.sections.map((x: { title: string }) => x.title)).toEqual(['Front of the school', 'Entrances/Foyers/Lobbies', 'Kitchens', 'Toilets/Showers', 'Offices/Labs/Open Areas/Classrooms/Stairs', 'Observations', 'Sign-off']);
+      expect(full.sections[0].items[0]).toMatchObject({ type: 'PHOTO', photoStage: 'COVER' });
+      expect(full.sections[1].items.every((i: { type: string }) => i.type === 'RATING')).toBe(true);
 
       await http().post('/api/submissions').set(as(cleaner)).send({ templateId: mc.id, siteId: site.id }).expect(403);
       const noSite = await http().post('/api/submissions').set(as(owner)).send({ templateId: mc.id }).expect(400);

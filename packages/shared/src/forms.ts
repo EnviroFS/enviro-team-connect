@@ -28,9 +28,24 @@ export const MANAGER_FORM_KINDS: readonly FormKind[] = ['INSPECTION', 'MAJOR_CLE
 export const CLIENT_REPORT_KINDS: readonly FormKind[] = ['INSPECTION', 'MAJOR_CLEAN'];
 
 /** For photo questions on a major clean report: is it the "before" or "after" shot? Shown side by side in the PDF. */
-export const PHOTO_STAGES = ['BEFORE', 'AFTER'] as const;
+export const PHOTO_STAGES = ['BEFORE', 'AFTER', 'COVER'] as const;
 export type PhotoStage = (typeof PHOTO_STAGES)[number];
-export const PHOTO_STAGE_LABELS: Record<PhotoStage, string> = { BEFORE: 'Before', AFTER: 'After' };
+export const PHOTO_STAGE_LABELS: Record<PhotoStage, string> = { BEFORE: 'Before', AFTER: 'After', COVER: 'Cover photo' };
+/** What each photo type does in the report, for the form builder. */
+export const PHOTO_STAGE_HELP: Record<PhotoStage, string> = {
+  BEFORE: 'Before photos (shown side by side in the report)',
+  AFTER: 'After photos (shown side by side in the report)',
+  COVER: 'Cover photo (shown large at the top of the report)',
+};
+
+/** The first cover photo taken (for example the front of the school), shown large under the report heading. */
+export function coverPhotoId(sections: FormSection[], answers: Answers): string | null {
+  for (const sec of sections) for (const item of sec.items) if (item.type === 'PHOTO' && item.photoStage === 'COVER') {
+    const id = answers[item.id]?.photoIds?.[0];
+    if (id) return id;
+  }
+  return null;
+}
 
 export const ITEM_TYPES = ['CHECK', 'PASS_FAIL', 'RATING', 'YES_NO', 'TEXT', 'NUMBER', 'DATE', 'DROPDOWN', 'PHOTO', 'SIGNATURE', 'INSTRUCTION'] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
@@ -117,7 +132,7 @@ export function templateProblems(sections: FormSection[]): string[] {
     for (const item of s.items) {
       count++;
       if (seen.has(item.id)) problems.push(`Two questions share the id "${item.id}"`);
-      if (item.photoStage && item.type !== 'PHOTO') problems.push(`"${item.label}" isn't a photo question, so it can't be marked before or after`);
+      if (item.photoStage && item.type !== 'PHOTO') problems.push(`"${item.label}" isn't a photo question, so it can't be a before, after or cover photo`);
       if (item.type === 'DROPDOWN' && item.options.length < 2) problems.push(`"${item.label}" needs at least two choices`);
       if (item.showIf) {
         const src = seen.get(item.showIf.itemId);

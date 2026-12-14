@@ -6,6 +6,7 @@ import {
   ITEM_TYPE_LABELS,
   ITEM_TYPES,
   newItemId,
+  PHOTO_STAGE_HELP,
   PHOTO_STAGE_LABELS,
   PHOTO_STAGES,
   SCORED_TYPES,
@@ -256,16 +257,16 @@ export function FormBuilder({ kind, sections, onChange }: { kind: FormKind; sect
                           </label>
                           {item.type === 'PHOTO' && (
                             <label className="flex items-center gap-2">
-                              Before or after?
+                              Photo type
                               <select
                                 className="input w-auto py-1"
                                 value={item.photoStage ?? ''}
                                 onChange={(e) => setItem(si, ii, { photoStage: (e.target.value || null) as PhotoStage | null })}
                               >
-                                <option value="">Neither</option>
+                                <option value="">Normal photos</option>
                                 {PHOTO_STAGES.map((p) => (
                                   <option key={p} value={p}>
-                                    {PHOTO_STAGE_LABELS[p]} photos (shown side by side in the report)
+                                    {PHOTO_STAGE_HELP[p]}
                                   </option>
                                 ))}
                               </select>

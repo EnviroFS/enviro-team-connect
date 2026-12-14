@@ -257,7 +257,7 @@ function ItemRow({
           {item.required && editable && <span className="text-red-600"> *</span>}
           {item.weight > 1 && <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-600">×{item.weight}</span>}
           {item.type === 'PHOTO' && item.photoStage && (
-            <span className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${item.photoStage === 'BEFORE' ? 'bg-amber-100 text-amber-800' : 'bg-brand-100 text-brand-800'}`}>{item.photoStage === 'BEFORE' ? 'Before' : 'After'}</span>
+            <span className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${item.photoStage === 'BEFORE' ? 'bg-amber-100 text-amber-800' : 'bg-brand-100 text-brand-800'}`}>{item.photoStage === 'COVER' ? 'Cover' : item.photoStage === 'BEFORE' ? 'Before' : 'After'}</span>
           )}
         </div>
         {item.help && <p className="text-xs text-neutral-500">{item.help}</p>}

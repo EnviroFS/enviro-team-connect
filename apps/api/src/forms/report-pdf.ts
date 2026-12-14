@@ -1,7 +1,7 @@
 import PDFDocument from 'pdfkit';
 import { buildMajorCleanPdf } from './major-clean-pdf';
 import { drawStars, starsWidth } from './pdf-stars';
-import { answerLabel, BUSINESS_TZ, FORM_KIND_LABELS, formatPercent, isIssue, isVisible, itemIndex, type Submission } from '@enviro/shared';
+import { answerLabel, BUSINESS_TZ, coverPhotoId, FORM_KIND_LABELS, formatPercent, isIssue, isVisible, itemIndex, type Submission } from '@enviro/shared';
 
 const GREEN = '#396032';
 const DARK_GREEN = '#233C1F';
@@ -66,6 +66,24 @@ export function buildReportPdf(input: ReportInput): Promise<Buffer> {
   if (site) detail('Site', `${site.name}, ${site.addressLine}, ${site.suburb} ${site.state} ${site.postcode}`);
   detail(s.kind === 'INSPECTION' ? 'Inspected by' : s.kind === 'MAJOR_CLEAN' ? 'Signed off by' : 'Completed by', s.by.name);
   detail('Date', when.format(new Date(s.submittedAt ?? s.startedAt)));
+
+  // Cover photo (for example the front of the school), large under the heading.
+  const cover = coverPhotoId(s.sections, s.answers);
+  if (cover && photos.has(cover) && /jpeg|png/.test(attachmentMime.get(cover) ?? '')) {
+    doc.moveDown(0.8);
+    const h = 220;
+    const y = doc.y;
+    try {
+      doc.save();
+      doc.rect(left, y, width, h).clip();
+      doc.image(photos.get(cover)!, left, y, { cover: [width, h], align: 'center', valign: 'center' });
+      doc.restore();
+      doc.y = y + h;
+    } catch {
+      doc.restore();
+      doc.y = y;
+    }
+  }
 
   // Score
   const score = s.score;
@@ -164,7 +182,7 @@ export function buildReportPdf(input: ReportInput): Promise<Buffer> {
   // Full detail, area by area
   const thumb = 120;
   for (const sec of s.sections) {
-    const items = sec.items.filter((i) => isVisible(i, s.answers, byId));
+    const items = sec.items.filter((i) => isVisible(i, s.answers, byId) && !(i.type === 'PHOTO' && i.photoStage === 'COVER'));
     const staged = (stage: 'BEFORE' | 'AFTER') => items.filter((i) => i.type === 'PHOTO' && i.photoStage === stage);
     const beforeIds = staged('BEFORE').flatMap((i) => usable(s.answers[i.id]?.photoIds));
     const afterIds = staged('AFTER').flatMap((i) => usable(s.answers[i.id]?.photoIds));
