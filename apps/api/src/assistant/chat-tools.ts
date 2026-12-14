@@ -112,7 +112,7 @@ export class ChatTools {
         definition: tool('get_form_results', 'Submitted cleaning checklists, quality inspections and other forms between two dates, with score, pass or fail, and the questions answered as problems (with the notes written).', {
           from: dateProp('First day'),
           to: dateProp('Last day, inclusive'),
-          kind: { type: ['string', 'null'], enum: [...FORM_KINDS, null], description: 'CHECKLIST, INSPECTION, FORM or null for all' },
+          kind: { type: ['string', 'null'], enum: [...FORM_KINDS, null], description: 'CHECKLIST, INSPECTION, MAJOR_CLEAN (end of major clean report), FORM or null for all' },
           siteId: { type: ['string', 'null'], description: 'Only this site, or null' },
           problemsOnly: { type: 'boolean', description: 'Only failed inspections and submissions with problems' },
         }),

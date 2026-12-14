@@ -241,10 +241,12 @@ export function isIssue(item: FormItem, answer: Answer | undefined): boolean {
 }
 
 /** Points earned out of points possible for one scored answer, or null when it doesn't count (N/A, blank, hidden). */
-function points(item: FormItem, answer: Answer | undefined): { earned: number; possible: number } | null {
+function points(item: FormItem, answer: Answer | undefined, ratingPoints = false): { earned: number; possible: number } | null {
   const v = answer?.value;
   if (v == null || v === '' || v === 'NA') return null;
   const w = item.weight ?? 1;
+  // Major clean reports count a rating as points out of 5 (4 stars = 4 / 5), the same as the SafetyCulture reports schools know.
+  if (ratingPoints && item.type === 'RATING' && typeof v === 'number') return { earned: v * w, possible: 5 * w };
   if (item.type === 'CHECK') return { earned: v === 'DONE' ? w : 0, possible: w };
   if (item.type === 'PASS_FAIL') return { earned: v === 'PASS' ? w : 0, possible: w };
   if (item.type === 'RATING' && typeof v === 'number') return { earned: ((v - 1) / 4) * w, possible: w };
@@ -273,8 +275,15 @@ export interface ScoreResult {
 
 const pct = (earned: number, possible: number) => (possible > 0 ? Math.round((earned / possible) * 1000) / 10 : null);
 
-/** Works out the score, area by area. A 1-star rating counts 0%, 3 stars 50%, 5 stars 100%. */
-export function scoreAnswers(sections: FormSection[], answers: Answers): ScoreResult {
+/** Ratings score as points out of 5 for these kinds (4 stars = 80%), instead of 1 star = 0% … 5 stars = 100%. */
+export const RATING_POINTS_KINDS: readonly FormKind[] = ['MAJOR_CLEAN'];
+
+/**
+ * Works out the score, area by area. Normally a 1-star rating counts 0%, 3 stars 50%, 5 stars 100%.
+ * For major clean reports a rating is points out of 5, so 4 stars is 4 / 5 (80%).
+ */
+export function scoreAnswers(sections: FormSection[], answers: Answers, kind?: FormKind): ScoreResult {
+  const ratingPoints = kind != null && RATING_POINTS_KINDS.includes(kind);
   const byId = itemIndex(sections);
   let earned = 0;
   let possible = 0;
@@ -291,7 +300,7 @@ export function scoreAnswers(sections: FormSection[], answers: Answers): ScoreRe
       total++;
       if (hasAnswer(item, answers[item.id])) answered++;
       if (isIssue(item, answers[item.id])) si++;
-      const p = points(item, answers[item.id]);
+      const p = points(item, answers[item.id], ratingPoints);
       if (p) {
         se += p.earned;
         sp += p.possible;

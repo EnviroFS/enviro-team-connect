@@ -352,7 +352,13 @@ async function main() {
         reads: { create: [{ userId: sup.id }] },
       },
     });
-    console.log(`Demo data added. Sign in as owner@demo.envirofs.test (or kate@ / mia@demo.envirofs.test) with the password you chose.`);
+    // A school business manager with access to the Northside client portal, and a short conversation.
+    const client = await person('Pat Nguyen', 'CLIENT', 'pat@demo.envirofs.test');
+    await prisma.contractGroupMember.create({ data: { groupId: north.id, userId: client.id } });
+    await prisma.site.update({ where: { id: sites[0]!.id }, data: { contactName: 'Pat Nguyen', contactEmail: 'pat@demo.envirofs.test' } });
+    await prisma.portalMessage.create({ data: { groupId: north.id, senderId: client.id, fromClient: true, body: 'Hi team, can the hall floor be done over the holidays as well? We have an assembly in week 1.', createdAt: minsAgo(60 * 26) } });
+    await prisma.portalMessage.create({ data: { groupId: north.id, senderId: sup.id, fromClient: false, body: 'Hi Pat, yes, the hall is booked in for a scrub and recoat on the second Monday of the break. I’ll send the report when it’s done.', createdAt: minsAgo(60 * 25) } });
+    console.log(`Demo data added. Sign in as owner@demo.envirofs.test (or kate@ / mia@demo.envirofs.test, or pat@ for the client portal) with the password you chose.`);
   } finally {
     await prisma.$disconnect();
   }

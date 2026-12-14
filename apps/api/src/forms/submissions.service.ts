@@ -198,7 +198,7 @@ export class SubmissionsService {
       ...toSummary(s),
       sections,
       answers,
-      score: scoreAnswers(sections, answers),
+      score: scoreAnswers(sections, answers, s.kind),
       attachments: s.attachments.map((a): FormAttachment => ({ id: a.id, itemId: a.itemId, kind: a.kind, url: `/submissions/attachments/${a.id}` })),
       timeEntryId: s.timeEntryId,
       canEdit: s.userId === auth.userId && s.status === 'IN_PROGRESS',
@@ -250,7 +250,7 @@ export class SubmissionsService {
     const problems = answerProblems(sections, answers, true);
     if (problems.length) throw badAnswers(problems);
     this.checkPhotos(answers, s.attachments);
-    const score = scoreAnswers(sections, answers);
+    const score = scoreAnswers(sections, answers, s.kind);
     const passed = s.kind === 'INSPECTION' && s.passMark != null && score.percent != null ? score.percent >= s.passMark : null;
 
     // Photos taken then removed from the answers aren't kept.
@@ -333,7 +333,9 @@ export class SubmissionsService {
         // A missing file shouldn't stop the report.
       }
     }
-    return { submission: await this.get(auth, id), site, photos, attachmentMime: new Map(s.attachments.map((a) => [a.id, a.mimeType])) };
+    const reportNumber =
+      s.kind === 'MAJOR_CLEAN' && s.submittedAt ? await this.prisma.formSubmission.count({ where: { kind: 'MAJOR_CLEAN', status: 'SUBMITTED', submittedAt: { lte: s.submittedAt } } }) : undefined;
+    return { submission: await this.get(auth, id), site, photos, attachmentMime: new Map(s.attachments.map((a) => [a.id, a.mimeType])), reportNumber };
   }
 
   /** Per site: how many visits had their checklist done, and how inspections went. */

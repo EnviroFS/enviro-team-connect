@@ -39,7 +39,7 @@ export function FormFiller({ submission, mode, onSubmitted, hideScore }: { submi
   const [notice, setNotice] = useState<string | null>(null);
 
   const byId = useMemo(() => itemIndex(submission.sections), [submission.sections]);
-  const score = useMemo(() => scoreAnswers(submission.sections, answers), [submission.sections, answers]);
+  const score = useMemo(() => scoreAnswers(submission.sections, answers, submission.kind), [submission.sections, answers, submission.kind]);
   const attachmentById = useMemo(() => new Map(attachments.map((a) => [a.id, a])), [attachments]);
 
   async function persist() {
@@ -203,7 +203,7 @@ export function FormFiller({ submission, mode, onSubmitted, hideScore }: { submi
       {editable && (
         <div className="space-y-2 pb-6">
           <button className="btn-primary w-full py-4 text-lg" disabled={busy} onClick={() => void submit()}>
-            {busy ? 'Submitting…' : submission.kind === 'CHECKLIST' ? 'Finish checklist' : submission.kind === 'INSPECTION' ? 'Finish inspection' : 'Send form'}
+            {busy ? 'Submitting…' : submission.kind === 'CHECKLIST' ? 'Finish checklist' : submission.kind === 'INSPECTION' ? 'Finish inspection' : submission.kind === 'MAJOR_CLEAN' ? 'Finish and sign off' : 'Send form'}
           </button>
           <p className="text-center text-xs text-neutral-500">Your answers save as you go, so you can come back to this later.</p>
         </div>
@@ -256,6 +256,9 @@ function ItemRow({
           {item.label}
           {item.required && editable && <span className="text-red-600"> *</span>}
           {item.weight > 1 && <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-600">×{item.weight}</span>}
+          {item.type === 'PHOTO' && item.photoStage && (
+            <span className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${item.photoStage === 'BEFORE' ? 'bg-amber-100 text-amber-800' : 'bg-brand-100 text-brand-800'}`}>{item.photoStage === 'BEFORE' ? 'Before' : 'After'}</span>
+          )}
         </div>
         {item.help && <p className="text-xs text-neutral-500">{item.help}</p>}
         {item.requirePhoto && editable && <p className="text-xs font-medium text-brand-700">📷 Photo needed</p>}

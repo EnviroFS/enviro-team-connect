@@ -16,7 +16,7 @@ interface NavItem {
   roles?: Role[];
   icon: string;
   /** Show a red count of unread chats or announcements. */
-  badge?: 'chats' | 'announcements';
+  badge?: 'chats' | 'announcements' | 'portal';
 }
 
 /** The full menu. Items with a stage number are on the roadmap and not built yet. */
@@ -34,6 +34,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { label: 'Messages', href: '/messages', icon: '💬', badge: 'chats' },
       { label: 'Announcements', href: '/announcements', icon: '📣', badge: 'announcements' },
+      { label: 'Client portal', href: '/client-portal', icon: '🏫', badge: 'portal', roles: ['OWNER', 'ADMIN', 'SUPERVISOR'] },
     ],
   },
   {
@@ -82,7 +83,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: 'Coming next',
     items: [
-      { label: 'Client portal, incidents, equipment', stage: 5, icon: '🏫' },
+      { label: 'Incidents, equipment', stage: 5, icon: '⚠' },
       { label: 'Reports', stage: 6, icon: '📊' },
     ],
   },
@@ -102,9 +103,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => setMenuOpen(false), [pathname]);
 
-  // Cleaners use the phone-friendly staff app.
+  // Cleaners use the phone-friendly staff app; client contacts use the client portal.
   useEffect(() => {
     if (status === 'signedIn' && user?.role === 'CLEANER' && !mfaSetupRequired) router.replace('/clock');
+    if (status === 'signedIn' && user?.role === 'CLIENT') router.replace('/portal');
   }, [status, user, mfaSetupRequired, router]);
 
   if (status !== 'signedIn' || !user || mfaSetupRequired) {
@@ -120,7 +122,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
         <Logo size="lg" />
         <p className="max-w-md text-neutral-700">
-          Hi {user.firstName}. The admin dashboard is for managers. {user.role === 'CLIENT' ? 'Your client portal is coming soon.' : 'Taking you to your shifts…'}
+          Hi {user.firstName}. The admin dashboard is for managers. {user.role === 'CLIENT' ? 'Taking you to your client portal…' : 'Taking you to your shifts…'}
         </p>
         <button className="btn-secondary" onClick={() => void logout()}>
           Sign out
@@ -213,7 +215,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-neutral-200 bg-white px-4 py-3 lg:hidden">
           <button className="relative rounded p-1 text-xl" onClick={() => setMenuOpen(true)} aria-label="Open menu">
             ☰
-            {unread.chats + unread.announcements > 0 && <span className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-red-600" aria-label="Unread messages" />}
+            {unread.chats + unread.announcements + unread.portal > 0 && <span className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-red-600" aria-label="Unread messages" />}
           </button>
           <Logo />
         </header>

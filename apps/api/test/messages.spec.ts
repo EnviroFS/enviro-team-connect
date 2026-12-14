@@ -69,7 +69,7 @@ describe('Messages, announcements and calling', () => {
       const sent = await http().post(`/api/chats/${chat.id}/messages`).set(as(mia)).send({ body: 'Back gate is locked at Belconnen, use the side gate' }).expect(201);
       expect(sent.body.sender.id).toBe(ids.mia);
 
-      expect((await http().get('/api/me/unread').set(as(sam)).expect(200)).body).toEqual({ chats: 1, announcements: 0 });
+      expect((await http().get('/api/me/unread').set(as(sam)).expect(200)).body).toEqual({ chats: 1, announcements: 0, portal: 0 });
       expect((await http().get('/api/me/unread').set(as(mia)).expect(200)).body.chats).toBe(0);
       const list = await chatsOf(sam);
       expect(list[0]).toMatchObject({ title: 'Northside schools', unread: 1, lastMessage: { preview: 'Back gate is locked at Belconnen, use the side gate', senderName: 'mia' } });

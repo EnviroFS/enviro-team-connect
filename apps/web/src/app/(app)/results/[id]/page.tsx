@@ -1,12 +1,14 @@
 'use client';
 
-import { BUSINESS_TZ, FORM_KIND_LABELS, type Submission } from '@enviro/shared';
+import { BUSINESS_TZ, CLIENT_REPORT_KINDS, FORM_KIND_LABELS, PORTAL_MANAGER_ROLES, type Submission } from '@enviro/shared';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { FormFiller } from '@/components/forms/FormFiller';
+import { SendToClient } from '@/components/portal/SendToClient';
 import { Alert, Badge, PageHeader, Spinner } from '@/components/ui';
 import { api, apiDownload, errorMessage } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 
 const when = new Intl.DateTimeFormat('en-AU', { timeZone: BUSINESS_TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -15,6 +17,8 @@ export default function ResultPage() {
   const [s, setS] = useState<Submission | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const { user } = useAuth();
 
   useEffect(() => {
     api<Submission>(`/submissions/${id}`).then(setS).catch((e) => setError(errorMessage(e)));
@@ -22,6 +26,7 @@ export default function ResultPage() {
 
   if (error && !s) return <Alert>{error}</Alert>;
   if (!s) return <Spinner />;
+  const canSend = s.status === 'SUBMITTED' && CLIENT_REPORT_KINDS.includes(s.kind) && !!user && (PORTAL_MANAGER_ROLES as readonly string[]).includes(user.role);
 
   return (
     <>
@@ -34,7 +39,7 @@ export default function ResultPage() {
               ← All results
             </Link>
             <button
-              className="btn-primary"
+              className={canSend ? 'btn-secondary' : 'btn-primary'}
               disabled={busy}
               onClick={async () => {
                 setBusy(true);
@@ -49,6 +54,11 @@ export default function ResultPage() {
             >
               {busy ? 'Preparing…' : '⤓ Download PDF report'}
             </button>
+            {canSend && (
+              <button className="btn-primary" onClick={() => setSending(true)}>
+                ✉ Send to school
+              </button>
+            )}
           </>
         }
       />
@@ -58,6 +68,7 @@ export default function ResultPage() {
           <Badge tone="amber">Still being filled in</Badge>
         </div>
       )}
+      {sending && <SendToClient submissionId={s.id} onClose={() => setSending(false)} />}
       <div className="max-w-3xl">
         <FormFiller submission={s} mode="view" />
       </div>

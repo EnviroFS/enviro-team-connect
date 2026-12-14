@@ -151,3 +151,31 @@ last active Owner can't be demoted or suspended.
 - **Data minimisation.** Lookups return names, roles, sites, times, scores and progress only: no emails, phone
   numbers, addresses, GPS points or photos.
 - Tests run against a pretend Claude server (`apps/api/test/assistant.spec.ts`).
+
+## End of major clean reports and the client portal
+
+- **Major clean reports** are a fourth form kind (`MAJOR_CLEAN`) on the same form engine, so the check sheet is fully
+  customisable in the form builder. Only managers (team leader and up) can fill one in, always for a chosen site.
+  The starter template ("End of major clean report") follows the SafetyCulture layout the team already sends: four
+  areas (Entrances/Foyers/Lobbies, Kitchens, Toilets/Showers, Offices/Labs/Open Areas/Classrooms/Stairs) rated 1 to 5
+  with photos on each item, then Observations and a manager signature. Ratings on major clean reports score as points
+  out of 5 (`RATING_POINTS_KINDS`), so a 4 earns 4/5. The PDF (`major-clean-pdf.ts`) has a summary table (score,
+  flagged items, site, date, prepared by, report number), per-area scores, numbered photo thumbnails and photo pages at
+  the end. Photo questions can still be marked `photoStage: BEFORE | AFTER`. Optional questions left blank are left out.
+- **Client contacts only reach the portal.** The auth guard closes every route to the `CLIENT` role unless its `@Roles`
+  names `CLIENT` or it carries `@ClientAllowed()` (only the auth controller: sign out, password, `me`). New routes are
+  therefore closed to clients by default.
+- **Portal access** is per contract group: a client contact must be added to the group by hand (rules never give
+  portal access) and the group must be active. Owners and admins manage every portal; supervisors only their groups.
+- **Clients see only what is shared** (`PortalItem`, never the original submission or its photos) and the conversation
+  (`PortalMessage`). A shared report stores the PDF as it was at that moment (`PortalFile`). Taking an item down hides it
+  and its file straight away. Opening it records `clientViewedAt`.
+- **Uploads** (clients and staff): raw bytes to `PUT /api/portal/groups/:id/files?fileName=…`, up to 20 MB, checked by
+  first bytes and name (JPG, PNG, WebP, PDF, .docx, .xlsx). Phone photos are shrunk in the browser first. An upload is
+  private to its uploader until it is attached to a message or shared.
+- **Email** goes through `MailService` (nodemailer, any SMTP service such as Microsoft 365 or Amazon SES). One email per
+  recipient, reply-to the manager who sent it, PDF attached (files over 10 MB are linked instead). Every attempt is kept
+  in `EmailLog`. With `SMTP_HOST` blank, sharing still works and emails are recorded as "not set up". Tests use
+  `MAIL_TRANSPORT=test` (in-memory outbox).
+- **Unread**: `PortalRead` per person per group. Managers' badge counts client messages; clients' counts new Enviro
+  messages and newly shared items.

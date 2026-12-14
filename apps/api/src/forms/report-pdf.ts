@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { buildMajorCleanPdf } from './major-clean-pdf';
 import { answerLabel, BUSINESS_TZ, FORM_KIND_LABELS, formatPercent, isIssue, isVisible, itemIndex, type Submission } from '@enviro/shared';
 
 const GREEN = '#396032';
@@ -17,6 +18,8 @@ export interface ReportInput {
   site: { name: string; addressLine: string; suburb: string; state: string; postcode: string } | null;
   photos: Map<string, Buffer>;
   attachmentMime: Map<string, string>;
+  /** Major clean reports: this report's number (1 for the first one ever submitted). */
+  reportNumber?: number;
 }
 
 function scoreColour(p: number | null, passMark: number | null): string {
@@ -27,8 +30,12 @@ function scoreColour(p: number | null, passMark: number | null): string {
   return RED;
 }
 
+const hasContent = (a: Submission['answers'][string] | undefined) => !!a && ((a.value != null && a.value !== '') || (a.photoIds?.length ?? 0) > 0);
+
 /** A branded, client-ready PDF of a submitted checklist or inspection. */
-export function buildReportPdf({ submission: s, site, photos, attachmentMime }: ReportInput): Promise<Buffer> {
+export function buildReportPdf(input: ReportInput): Promise<Buffer> {
+  if (input.submission.kind === 'MAJOR_CLEAN') return buildMajorCleanPdf(input);
+  const { submission: s, site, photos, attachmentMime } = input;
   const doc = new PDFDocument({ size: 'A4', margins: { top: 40, bottom: 50, left: 40, right: 40 }, bufferPages: true, info: { Title: `${s.templateName}${site ? ` – ${site.name}` : ''}`, Author: 'Enviro Facility Services' } });
   const chunks: Buffer[] = [];
   doc.on('data', (c: Buffer) => chunks.push(c));
@@ -163,7 +170,8 @@ export function buildReportPdf({ submission: s, site, photos, attachmentMime }: 
     const pairUp = beforeIds.length > 0 || afterIds.length > 0;
     if (!items.length) continue;
     doc.moveDown(0.8);
-    ensure(50);
+    // Keep an area's heading with at least its first couple of rows.
+    ensure(80);
     const y = doc.y;
     doc.rect(left, y, width, 22).fill(DARK_GREEN);
     const secScore = s.score.sections.find((x) => x.sectionId === sec.id);
@@ -181,13 +189,26 @@ export function buildReportPdf({ submission: s, site, photos, attachmentMime }: 
         doc.moveDown(0.4);
         continue;
       }
-      ensure(28);
-      const rowY = doc.y;
+      // Client reports leave out optional questions nobody answered (empty notes boxes and so on).
+      if (s.kind === 'MAJOR_CLEAN' && !item.required && !hasContent(a)) continue;
       const flagged = isIssue(item, a);
-      doc.font('Helvetica').fontSize(10).fillColor(INK).text(item.label, left, rowY, { width: width - 170 });
-      const afterLabel = doc.y;
-      doc.font('Helvetica-Bold').fillColor(flagged ? RED : INK).text(answerLabel(item, a, { stars: false }), left + width - 160, rowY, { width: 160, align: 'right' });
-      doc.y = Math.max(afterLabel, doc.y);
+      const answerText = answerLabel(item, a, { stars: false });
+      doc.font('Helvetica').fontSize(10);
+      // Long written answers go underneath the question, full width, so they never spill onto the next page.
+      if (item.type === 'TEXT' && answerText.length > 30) {
+        doc.font('Helvetica-Bold');
+        const h = doc.heightOfString(answerText, { width: width - 10 }) + 18;
+        ensure(Math.min(h, 200));
+        doc.font('Helvetica').fillColor(INK).text(item.label, left, doc.y, { width });
+        doc.font('Helvetica-Bold').fillColor(INK).text(answerText, left + 10, doc.y + 2, { width: width - 10 });
+      } else {
+        ensure(item.type === 'SIGNATURE' ? 100 : 28);
+        const rowY = doc.y;
+        doc.font('Helvetica').fontSize(10).fillColor(INK).text(item.label, left, rowY, { width: width - 170 });
+        const afterLabel = doc.y;
+        doc.font('Helvetica-Bold').fillColor(flagged ? RED : INK).text(answerText, left + width - 160, rowY, { width: 160, align: 'right' });
+        doc.y = Math.max(afterLabel, doc.y);
+      }
       if (a?.note) doc.font('Helvetica-Oblique').fontSize(9).fillColor(GREY).text(`Note: ${a.note}`, left + 10, doc.y, { width: width - 10 });
       const pics = usable(a?.photoIds);
       if (pics.length) {

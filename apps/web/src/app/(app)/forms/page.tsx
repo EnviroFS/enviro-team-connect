@@ -23,7 +23,7 @@ import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { dayLabel, todayKey } from '@/lib/dates';
 
-const KIND_ICON: Record<FormKind, string> = { CHECKLIST: '☑', INSPECTION: '★', FORM: '✎' };
+const KIND_ICON: Record<FormKind, string> = { CHECKLIST: '☑', INSPECTION: '★', MAJOR_CLEAN: '✦', FORM: '✎' };
 
 export default function FormsPage() {
   const { user } = useAuth();
@@ -231,10 +231,19 @@ function CreateForm({ onClose }: { onClose: () => void }) {
     if (!name.trim()) return setError('Give the form a name');
     setBusy(true);
     try {
-      const first = { ...blankItem(kind), label: kind === 'CHECKLIST' ? 'Bins emptied' : kind === 'INSPECTION' ? 'Floors' : 'Details' };
+      const first = { ...blankItem(kind), label: kind === 'CHECKLIST' ? 'Bins emptied' : kind === 'INSPECTION' ? 'Floors' : kind === 'MAJOR_CLEAN' ? 'Carpets steam cleaned' : 'Details' };
+      // Major cleans start with a before photo, a task and an after photo, so the layout is clear.
+      const items =
+        kind === 'MAJOR_CLEAN'
+          ? [
+              { ...blankItem(kind), type: 'PHOTO' as const, label: 'Before photos', required: false, photoStage: 'BEFORE' as const },
+              first,
+              { ...blankItem(kind), type: 'PHOTO' as const, label: 'After photos', required: false, photoStage: 'AFTER' as const },
+            ]
+          : [first];
       const t = await api<FormTemplate>('/forms', {
         method: 'POST',
-        json: { name, kind, passMark: kind === 'INSPECTION' ? 85 : null, sections: [{ id: newItemId(), title: kind === 'INSPECTION' ? 'Classrooms' : 'Tasks', items: [first] }] },
+        json: { name, kind, passMark: kind === 'INSPECTION' ? 85 : null, sections: [{ id: newItemId(), title: kind === 'INSPECTION' || kind === 'MAJOR_CLEAN' ? 'Classrooms' : 'Tasks', items }] },
       });
       router.push(`/forms/${t.id}`);
     } catch (err) {

@@ -130,9 +130,9 @@ describe('End of major clean reports and the client portal', () => {
       const mc = starters.find((t: { kind: string }) => t.kind === 'MAJOR_CLEAN');
       expect(mc.name).toBe('End of major clean report');
       const full = (await http().get(`/api/forms/${mc.id}`).set(as(owner)).expect(200)).body;
-      const photos = full.sections.flatMap((s: { items: { type: string; photoStage?: string }[] }) => s.items.filter((i) => i.type === 'PHOTO').map((i) => i.photoStage));
-      expect(photos).toContain('BEFORE');
-      expect(photos).toContain('AFTER');
+      // Laid out like the SafetyCulture summer break report: areas of 1–5 ratings, then observations and a sign-off.
+      expect(full.sections.map((x: { title: string }) => x.title)).toEqual(['Entrances/Foyers/Lobbies', 'Kitchens', 'Toilets/Showers', 'Offices/Labs/Open Areas/Classrooms/Stairs', 'Observations', 'Sign-off']);
+      expect(full.sections[0].items.every((i: { type: string }) => i.type === 'RATING')).toBe(true);
 
       await http().post('/api/submissions').set(as(cleaner)).send({ templateId: mc.id, siteId: site.id }).expect(403);
       const noSite = await http().post('/api/submissions').set(as(owner)).send({ templateId: mc.id }).expect(400);
@@ -140,6 +140,13 @@ describe('End of major clean reports and the client portal', () => {
       const mine = (await http().get('/api/me/forms').set(as(owner)).expect(200)).body;
       expect(mine.majorCleans.map((t: { name: string }) => t.name)).toEqual(['End of major clean report']);
       expect((await http().get('/api/me/forms').set(as(cleaner)).expect(200)).body.majorCleans).toEqual([]);
+    });
+
+    it('scores ratings as points out of 5, like the SafetyCulture reports', async () => {
+      const t = (await http().post('/api/forms').set(as(owner)).send({ name: 'Rated', kind: 'MAJOR_CLEAN', sections: [{ id: 'a', title: 'Area', items: [{ id: 'r1', type: 'RATING', label: 'Floors', required: true }, { id: 'r2', type: 'RATING', label: 'Walls', required: true }] }] }).expect(201)).body;
+      const s = (await http().post('/api/submissions').set(as(owner)).send({ templateId: t.id, siteId: site.id }).expect(201)).body;
+      const done = (await http().post(`/api/submissions/${s.id}/submit`).set(as(owner)).send({ answers: { r1: { value: 5 }, r2: { value: 4 } } }).expect(200)).body;
+      expect(done.score).toMatchObject({ earned: 9, possible: 10, percent: 90 });
     });
 
     it('only lets photo questions be marked before or after', async () => {

@@ -295,7 +295,7 @@ function Sites({ form, canEdit, onChange }: { form: FormTemplate; canEdit: boole
         </select>
       )}
       {form.sites.length === 0 ? (
-        <p className="text-sm text-neutral-500">{form.kind === 'CHECKLIST' ? 'No sites yet. Staff will see this checklist when they clock on at a site you add here.' : 'Inspections can be done at any site. Adding sites here is optional.'}</p>
+        <p className="text-sm text-neutral-500">{form.kind === 'CHECKLIST' ? 'No sites yet. Staff will see this checklist when they clock on at a site you add here.' : form.kind === 'MAJOR_CLEAN' ? 'Major clean reports can be done at any site. Adding sites here is optional.' : 'Inspections can be done at any site. Adding sites here is optional.'}</p>
       ) : (
         <ul className="max-h-80 divide-y divide-neutral-100 overflow-y-auto">
           {form.sites.map((s) => (

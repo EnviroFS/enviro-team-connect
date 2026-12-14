@@ -175,85 +175,54 @@ function schoolInspection(): FormTemplateInput {
 }
 
 /**
- * End of major clean (school holidays, end of term). Done by a manager, room by room, with before and after photos.
- * Each area has the usual periodic tasks; untick or mark N/A whatever isn't in that contract's scope.
+ * End of major clean (summer break, end of term). Laid out like the SafetyCulture "Summer Break Cleaning" report
+ * Enviro already sends schools: each area's items are rated 1 to 5 with photos, then observations and a sign-off.
+ * Ratings count as points out of 5, so the score reads the same way (for example 97 / 100).
  */
 function majorCleanReport(): FormTemplateInput {
   n = 400;
-  const room = (prefix: string, title: string, tasks: string[]) => ({
+  const area = (prefix: string, title: string, items: string[]) => ({
     id: prefix,
     title,
-    items: [
-      item('PHOTO', 'Before photos', { id: `${prefix}-before`, photoStage: 'BEFORE', help: 'Take these before work starts.' }),
-      ...tasks.map((t, i) => check(t, { id: `${prefix}-t${i + 1}` })),
-      item('PHOTO', 'After photos', { id: `${prefix}-after`, photoStage: 'AFTER', help: 'Same angle as the before photos, so the school can compare.' }),
-      item('TEXT', 'Notes for the school', { id: `${prefix}-notes`, help: 'Damage found, stains that would not lift, anything left for next time.' }),
-    ],
+    items: items.map((label, i) => rate(label, { id: `${prefix}-${i + 1}`, help: i === 0 ? 'Rate 1 to 5 and add photos. Use N/A if the site doesn’t have it.' : null })),
   });
   return {
     name: 'End of major clean report',
     kind: 'MAJOR_CLEAN',
     description:
-      'Holiday or end-of-term major clean. Take before photos, tick off the work in each area, take after photos from the same spot, then sign off and send the PDF to the school.',
+      'Summer break or end-of-term major clean. Rate each item 1 to 5 and add photos as you walk the site, note any maintenance faults, then sign off and send the PDF to the school.',
     passMark: null,
     sections: [
+      area('ent', 'Entrances/Foyers/Lobbies', ['Building Glass - Doors/Windows', 'Ceiling/Walls/Doors - Free of Cobwebs', 'Floors - Carpets/Hard Surfaces', 'Bins - Liners/Recycling/Waste']),
+      area('kit', 'Kitchens', ['Basins/Bins/Dispensers/Sinks/Splash Back', 'Fridges - Top of the Fridge/Outside', 'Bench Tops/Cupboards/Stove Tops/Ovens', 'Floors - Hard Surface/Carpets']),
+      area('tlt', 'Toilets/Showers', [
+        'Toilet Bowls & Seats/Urinals/Button Plates/Hand Dryers',
+        'Toilet Doors & Partitions',
+        'Walls - Mirrors/Tiles/Roof',
+        'Hard Surfaces',
+        'Showers - Walls/Floors/Tapware/Curtains',
+      ]),
+      area('off', 'Offices/Labs/Open Areas/Classrooms/Stairs', [
+        'Bins - Liners/Recycling/Waste',
+        'Windows - Blinds/Curtains/Ledges',
+        'Carpets - Edges/Skirtings/Spottings',
+        'Dusting - Desktops/Lockers/Benches/Cobwebs/Vents/Fans',
+        'Furniture - Chairs/Couches/Soft Furnishings',
+        'Walls - Painted/Tiled/Cushioned',
+        'Stairs - Internal/Fire Stairs',
+      ]),
       {
-        id: 'job',
-        title: 'Job details',
+        id: 'obs',
+        title: 'Observations',
         items: [
-          item('DATE', 'Clean started', { id: 'job-start' }),
-          item('DATE', 'Clean finished', { id: 'job-end' }),
-          item('NUMBER', 'Number of cleaners on the job', { id: 'job-crew', required: false }),
-          item('TEXT', 'Summary of work completed', { id: 'job-summary', required: true, help: 'A short overview for the principal or business manager.' }),
+          item('TEXT', 'Maintenance faults to report', { id: 'obs-faults', help: 'Anything broken or damaged the school should know about. Add photos.' }),
+          item('TEXT', 'Comments and suggestions', { id: 'obs-comments' }),
         ],
       },
-      room('cls', 'Classrooms and learning areas', [
-        'Furniture moved, cleaned and returned',
-        'Carpets hot-water extracted (steam cleaned)',
-        'Hard floors stripped, sealed and buffed',
-        'High dusting (vents, light fittings, ledges)',
-        'Internal windows, sills and tracks cleaned',
-        'Walls, doors and switches spot cleaned',
-      ]),
-      room('tlt', 'Toilets and amenities', [
-        'Toilets, urinals and basins descaled',
-        'Floors machine scrubbed and grout cleaned',
-        'Walls and partitions washed',
-        'Dispensers cleaned and restocked',
-        'Vents and exhaust fans cleaned',
-      ]),
-      room('hall', 'Hall, gym and shared spaces', [
-        'Floors scrubbed and recoated (or polished)',
-        'Seating and stage area cleaned',
-        'High dusting and cobwebs removed',
-        'Glass doors and windows cleaned',
-      ]),
-      room('kit', 'Staffroom and kitchens', [
-        'Fridges emptied (with permission) and cleaned',
-        'Microwaves, ovens and appliances degreased',
-        'Cupboard fronts and benches washed',
-        'Floors scrubbed',
-      ]),
-      room('adm', 'Offices, admin and corridors', [
-        'Carpets extracted or hard floors scrubbed',
-        'Desks and furniture wiped (clear surfaces only)',
-        'Corridor walls, lockers and doors washed',
-        'Entry glass and door frames cleaned',
-      ]),
-      room('ext', 'External areas', [
-        'Entrances, walkways and verandahs swept and blown',
-        'External windows cleaned (ground level)',
-        'Bins and bin areas washed',
-      ]),
       {
         id: 'signoff',
-        title: 'Manager sign-off',
-        items: [
-          item('YES_NO', 'Anything the school needs to follow up?', { id: 'so-follow' }),
-          item('TEXT', 'What needs following up?', { id: 'so-follow-what', required: true, showIf: { itemId: 'so-follow', equals: 'YES' } }),
-          item('TEXT', 'Manager’s comments', { id: 'so-comments' }),
-          item('SIGNATURE', 'Manager signature', { id: 'so-sig', help: 'Type your full name and sign. This confirms the work above was checked.' }),
-        ],
+        title: 'Sign-off',
+        items: [item('SIGNATURE', 'Manager signature', { id: 'so-sig', help: 'Type your full name and sign to confirm the site was checked.' })],
       },
     ],
   };
