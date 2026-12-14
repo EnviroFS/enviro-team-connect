@@ -124,6 +124,12 @@ describe('Claude assistant', () => {
       const brief = await http().get('/api/assistant/brief').set(as(owner)).expect(200);
       expect(brief.body).toMatchObject({ aiStatus: 'NOT_SET_UP', summary: null });
       expect(fake.state.requests).toHaveLength(0);
+
+      // Once the key is added, today's brief gets its summary the next time it's opened.
+      await setUp();
+      fake.state.replies.push({ content: [{ type: 'text', text: 'All quiet.' }] });
+      const after = await http().get('/api/assistant/brief').set(as(owner)).expect(200);
+      expect(after.body).toMatchObject({ aiStatus: 'OK', summary: 'All quiet.' });
     });
 
     it('tells managers when the key is wrong', async () => {

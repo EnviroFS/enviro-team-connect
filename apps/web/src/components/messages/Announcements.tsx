@@ -3,7 +3,9 @@
 import { ROLE_LABELS, type AnnouncementDetail, type AnnouncementSummary, type ContractGroupSummary } from '@enviro/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Badge, Modal, Spinner } from '@/components/ui';
+import { HelpMeWrite } from '@/components/assistant/HelpMeWrite';
 import { api, errorMessage } from '@/lib/api';
+import { canUseAssistant, takeStashedDraft } from '@/lib/assistant';
 import { useAuth } from '@/lib/auth';
 import { chatTimeLabel, refreshUnread } from '@/lib/unread';
 import { Avatar } from './Avatar';
@@ -197,6 +199,15 @@ export function AnnouncementComposer({ onSent }: { onSent: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
+  // A draft written by the Claude assistant, handed over from another page.
+  useEffect(() => {
+    const d = takeStashedDraft('ANNOUNCEMENT');
+    if (d) {
+      setTitle(d.title ?? '');
+      setBody(d.body);
+    }
+  }, []);
+
   useEffect(() => {
     api<ContractGroupSummary[]>('/groups')
       .then((g) => setGroups(g.filter((x) => x.status === 'ACTIVE')))
@@ -225,7 +236,19 @@ export function AnnouncementComposer({ onSent }: { onSent: () => void }) {
 
   return (
     <form className="card space-y-3 p-5" onSubmit={send}>
-      <h2 className="font-semibold">New announcement</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-semibold">New announcement</h2>
+        {canUseAssistant(user?.role) && (
+          <HelpMeWrite
+            kind="ANNOUNCEMENT"
+            existingText={body}
+            onUse={(d) => {
+              setTitle((d.title ?? title).slice(0, 150));
+              setBody(d.body);
+            }}
+          />
+        )}
+      </div>
       {error && <Alert>{error}</Alert>}
       {done && <Alert kind="success">{done}</Alert>}
       <div>

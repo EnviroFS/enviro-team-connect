@@ -38,7 +38,9 @@ export class BriefService implements OnModuleInit, OnModuleDestroy {
   async today(userId: string, role: Role): Promise<DailyBrief> {
     const today = dateKey(new Date());
     const existing = await this.prisma.dailyBrief.findUnique({ where: { userId_date: { userId, date: new Date(`${today}T00:00:00Z`) } } });
-    if (existing) return this.toDto(existing);
+    // If Claude wasn't available earlier but is now (for example the key was just added), write the summary now.
+    const wasUnavailable = existing && ['NOT_SET_UP', 'TURNED_OFF', 'OVER_BUDGET'].includes(existing.aiStatus);
+    if (existing && !(wasUnavailable && (await this.claude.status()).availability === 'READY')) return this.toDto(existing);
     return this.generate(userId, role);
   }
 
