@@ -1,5 +1,7 @@
 import PDFDocument from 'pdfkit';
-import { answerLabel, BUSINESS_TZ, FORM_KIND_LABELS, formatPercent, isIssue, isVisible, itemIndex, type Submission } from '@enviro/shared';
+import { buildMajorCleanPdf } from './major-clean-pdf';
+import { drawStars, starsWidth } from './pdf-stars';
+import { answerLabel, BUSINESS_TZ, coverPhotoId, FORM_KIND_LABELS, formatPercent, isIssue, isVisible, itemIndex, type Submission } from '@enviro/shared';
 
 const GREEN = '#396032';
 const DARK_GREEN = '#233C1F';
@@ -17,6 +19,8 @@ export interface ReportInput {
   site: { name: string; addressLine: string; suburb: string; state: string; postcode: string } | null;
   photos: Map<string, Buffer>;
   attachmentMime: Map<string, string>;
+  /** Major clean reports: this report's number (1 for the first one ever submitted). */
+  reportNumber?: number;
 }
 
 function scoreColour(p: number | null, passMark: number | null): string {
@@ -27,8 +31,12 @@ function scoreColour(p: number | null, passMark: number | null): string {
   return RED;
 }
 
+const hasContent = (a: Submission['answers'][string] | undefined) => !!a && ((a.value != null && a.value !== '') || (a.photoIds?.length ?? 0) > 0);
+
 /** A branded, client-ready PDF of a submitted checklist or inspection. */
-export function buildReportPdf({ submission: s, site, photos, attachmentMime }: ReportInput): Promise<Buffer> {
+export function buildReportPdf(input: ReportInput): Promise<Buffer> {
+  if (input.submission.kind === 'MAJOR_CLEAN') return buildMajorCleanPdf(input);
+  const { submission: s, site, photos, attachmentMime } = input;
   const doc = new PDFDocument({ size: 'A4', margins: { top: 40, bottom: 50, left: 40, right: 40 }, bufferPages: true, info: { Title: `${s.templateName}${site ? ` – ${site.name}` : ''}`, Author: 'Enviro Facility Services' } });
   const chunks: Buffer[] = [];
   doc.on('data', (c: Buffer) => chunks.push(c));
@@ -56,8 +64,26 @@ export function buildReportPdf({ submission: s, site, photos, attachmentMime }: 
     doc.font('Helvetica-Bold').fillColor(GREY).text(`${label}  `, { continued: true }).font('Helvetica').fillColor(INK).text(value);
   };
   if (site) detail('Site', `${site.name}, ${site.addressLine}, ${site.suburb} ${site.state} ${site.postcode}`);
-  detail(s.kind === 'INSPECTION' ? 'Inspected by' : 'Completed by', s.by.name);
+  detail(s.kind === 'INSPECTION' ? 'Inspected by' : s.kind === 'MAJOR_CLEAN' ? 'Signed off by' : 'Completed by', s.by.name);
   detail('Date', when.format(new Date(s.submittedAt ?? s.startedAt)));
+
+  // Cover photo (for example the front of the school), large under the heading.
+  const cover = coverPhotoId(s.sections, s.answers);
+  if (cover && photos.has(cover) && /jpeg|png/.test(attachmentMime.get(cover) ?? '')) {
+    doc.moveDown(0.8);
+    const h = 220;
+    const y = doc.y;
+    try {
+      doc.save();
+      doc.rect(left, y, width, h).clip();
+      doc.image(photos.get(cover)!, left, y, { cover: [width, h], align: 'center', valign: 'center' });
+      doc.restore();
+      doc.y = y + h;
+    } catch {
+      doc.restore();
+      doc.y = y;
+    }
+  }
 
   // Score
   const score = s.score;
@@ -80,7 +106,7 @@ export function buildReportPdf({ submission: s, site, photos, attachmentMime }: 
     // Area scores
     const scored = score.sections.filter((x) => x.percent != null);
     if (scored.length > 1) {
-      doc.font('Helvetica-Bold').fontSize(12).fillColor(DARK_GREEN).text('Score by area', left);
+      doc.font('Helvetica-Bold').fontSize(12).fillColor(DARK_GREEN).text(s.kind === 'INSPECTION' ? 'Score by area' : 'Completed by area', left);
       doc.moveDown(0.3);
       for (const sec of scored) {
         ensure(20);
@@ -111,13 +137,60 @@ export function buildReportPdf({ submission: s, site, photos, attachmentMime }: 
     }
   }
 
+  const usable = (ids: string[] | undefined) => (ids ?? []).filter((pid) => photos.has(pid) && /jpeg|png/.test(attachmentMime.get(pid) ?? ''));
+
+  /** Before and after photos side by side, so the school can compare each spot. */
+  const beforeAfter = (before: string[], after: string[]) => {
+    const gap = 12;
+    const colW = (width - gap) / 2;
+    const h = 170;
+    ensure(h + 40);
+    doc.moveDown(0.3);
+    const drawLabels = () => {
+      const ly = doc.y;
+      doc.font('Helvetica-Bold').fontSize(9).fillColor(GREY).text('BEFORE', left, ly, { width: colW, lineBreak: false });
+      doc.text('AFTER', left + colW + gap, ly, { width: colW, lineBreak: false });
+      doc.y = ly + 13;
+    };
+    drawLabels();
+    const rows = Math.max(before.length, after.length);
+    for (let r = 0; r < rows; r++) {
+      if (doc.y + h + 6 > bottom()) {
+        doc.addPage();
+        drawLabels();
+      }
+      const y = doc.y;
+      for (const [col, list] of [[0, before], [1, after]] as const) {
+        const x = left + col * (colW + gap);
+        const pid = list[r];
+        if (pid) {
+          try {
+            doc.image(photos.get(pid)!, x, y, { fit: [colW, h], align: 'center', valign: 'center' });
+          } catch {
+            // Skip an unreadable picture.
+          }
+        } else {
+          doc.rect(x, y, colW, h).fill('#F5F5F5');
+          doc.font('Helvetica').fontSize(9).fillColor(GREY).text('No photo', x, y + h / 2 - 5, { width: colW, align: 'center', lineBreak: false });
+        }
+        doc.rect(x, y, colW, h).lineWidth(0.5).stroke(LINE);
+      }
+      doc.y = y + h + 6;
+    }
+  };
+
   // Full detail, area by area
   const thumb = 120;
   for (const sec of s.sections) {
-    const items = sec.items.filter((i) => isVisible(i, s.answers, byId));
+    const items = sec.items.filter((i) => isVisible(i, s.answers, byId) && !(i.type === 'PHOTO' && i.photoStage === 'COVER'));
+    const staged = (stage: 'BEFORE' | 'AFTER') => items.filter((i) => i.type === 'PHOTO' && i.photoStage === stage);
+    const beforeIds = staged('BEFORE').flatMap((i) => usable(s.answers[i.id]?.photoIds));
+    const afterIds = staged('AFTER').flatMap((i) => usable(s.answers[i.id]?.photoIds));
+    const pairUp = beforeIds.length > 0 || afterIds.length > 0;
     if (!items.length) continue;
     doc.moveDown(0.8);
-    ensure(50);
+    // Keep an area's heading with at least its first couple of rows.
+    ensure(80);
     const y = doc.y;
     doc.rect(left, y, width, 22).fill(DARK_GREEN);
     const secScore = s.score.sections.find((x) => x.sectionId === sec.id);
@@ -127,21 +200,43 @@ export function buildReportPdf({ submission: s, site, photos, attachmentMime }: 
 
     for (const item of items) {
       const a = s.answers[item.id];
+      // Before and after photos are shown together at the end of the area.
+      if (pairUp && item.type === 'PHOTO' && item.photoStage) continue;
       if (item.type === 'INSTRUCTION') {
         ensure(20);
         doc.font('Helvetica-Oblique').fontSize(9).fillColor(GREY).text(item.label, left, doc.y, { width });
         doc.moveDown(0.4);
         continue;
       }
-      ensure(28);
-      const rowY = doc.y;
+      // Client reports leave out optional questions nobody answered (empty notes boxes and so on).
+      if (s.kind === 'MAJOR_CLEAN' && !item.required && !hasContent(a)) continue;
       const flagged = isIssue(item, a);
-      doc.font('Helvetica').fontSize(10).fillColor(INK).text(item.label, left, rowY, { width: width - 170 });
-      const afterLabel = doc.y;
-      doc.font('Helvetica-Bold').fillColor(flagged ? RED : INK).text(answerLabel(item, a, { stars: false }), left + width - 160, rowY, { width: 160, align: 'right' });
-      doc.y = Math.max(afterLabel, doc.y);
+      const answerText = answerLabel(item, a, { stars: false });
+      doc.font('Helvetica').fontSize(10);
+      // Long written answers go underneath the question, full width, so they never spill onto the next page.
+      if (item.type === 'TEXT' && answerText.length > 30) {
+        doc.font('Helvetica-Bold');
+        const h = doc.heightOfString(answerText, { width: width - 10 }) + 18;
+        ensure(Math.min(h, 200));
+        doc.font('Helvetica').fillColor(INK).text(item.label, left, doc.y, { width });
+        doc.font('Helvetica-Bold').fillColor(INK).text(answerText, left + 10, doc.y + 2, { width: width - 10 });
+      } else {
+        ensure(item.type === 'SIGNATURE' ? 100 : 28);
+        const rowY = doc.y;
+        doc.font('Helvetica').fontSize(10).fillColor(INK).text(item.label, left, rowY, { width: width - 170 });
+        const afterLabel = doc.y;
+        if (item.type === 'RATING' && typeof a?.value === 'number') {
+          const sw = starsWidth(12);
+          drawStars(doc, left + width - 40 - sw, rowY, a.value, 12, flagged ? RED : undefined);
+          doc.font('Helvetica-Bold').fontSize(10).fillColor(flagged ? RED : INK).text(`${a.value}/5`, left + width - 34, rowY + 1, { width: 34, align: 'right' });
+          doc.y = Math.max(afterLabel, rowY + 16);
+        } else {
+          doc.font('Helvetica-Bold').fillColor(flagged ? RED : INK).text(answerText, left + width - 160, rowY, { width: 160, align: 'right' });
+          doc.y = Math.max(afterLabel, doc.y);
+        }
+      }
       if (a?.note) doc.font('Helvetica-Oblique').fontSize(9).fillColor(GREY).text(`Note: ${a.note}`, left + 10, doc.y, { width: width - 10 });
-      const pics = (a?.photoIds ?? []).filter((pid) => photos.has(pid) && /jpeg|png/.test(attachmentMime.get(pid) ?? ''));
+      const pics = usable(a?.photoIds);
       if (pics.length) {
         const h = item.type === 'SIGNATURE' ? 60 : thumb;
         const w = item.type === 'SIGNATURE' ? 180 : thumb;
@@ -163,6 +258,7 @@ export function buildReportPdf({ submission: s, site, photos, attachmentMime }: 
       doc.moveTo(left, doc.y + 3).lineTo(left + width, doc.y + 3).lineWidth(0.5).stroke(LINE);
       doc.y += 7;
     }
+    if (pairUp) beforeAfter(beforeIds, afterIds);
   }
 
   // Footer on every page

@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import {
   addDays,
   answerProblems,
+  MANAGER_FORM_KINDS,
   itemIndex,
   MAX_PHOTO_BYTES,
   MAX_PHOTOS_PER_ITEM,
@@ -113,7 +114,7 @@ export class SubmissionsService {
       entry
         ? this.prisma.formTemplate.findMany({ where: { kind: 'CHECKLIST', status: 'ACTIVE', sites: { some: { siteId: entry.siteId } } }, include: COUNTS, orderBy: { name: 'asc' } })
         : [],
-      this.prisma.formTemplate.findMany({ where: { kind: { in: isManager ? ['INSPECTION', 'FORM'] : ['FORM'] }, status: 'ACTIVE' }, include: COUNTS, orderBy: { name: 'asc' } }),
+      this.prisma.formTemplate.findMany({ where: { kind: { in: isManager ? ['INSPECTION', 'MAJOR_CLEAN', 'FORM'] : ['FORM'] }, status: 'ACTIVE' }, include: COUNTS, orderBy: { name: 'asc' } }),
       this.prisma.formSubmission.findMany({ where: { userId: auth.userId, status: 'IN_PROGRESS' }, include: summaryInclude, orderBy: { startedAt: 'desc' } }),
       isManager ? this.visibleSiteIds(auth) : Promise.resolve([] as string[]),
     ]);
@@ -130,6 +131,7 @@ export class SubmissionsService {
         return { template: templateSummary(t), submission: s ? toSummary(s) : null };
       }),
       inspections: otherRows.filter((t) => t.kind === 'INSPECTION').map(templateSummary),
+      majorCleans: otherRows.filter((t) => t.kind === 'MAJOR_CLEAN').map(templateSummary),
       forms: otherRows.filter((t) => t.kind === 'FORM').map(templateSummary),
       drafts: drafts.map(toSummary),
       inspectionSites,
@@ -144,6 +146,7 @@ export class SubmissionsService {
     let siteId = input.siteId ?? null;
 
     if (t.kind === 'INSPECTION' && !isManager) throw new ForbiddenException('Only supervisors and team leaders can do inspections');
+    if (t.kind === 'MAJOR_CLEAN' && !isManager) throw new ForbiddenException('Only managers can do major clean reports');
     if (t.kind === 'CHECKLIST') {
       if (!siteId) siteId = entry?.siteId ?? null;
       if (!siteId) throw new BadRequestException('Clock on at the site first, then open its checklist.');
@@ -152,7 +155,7 @@ export class SubmissionsService {
         if (!t.sites.some((s) => s.siteId === siteId)) throw new ForbiddenException('This checklist isn’t used at your site');
       }
     }
-    if (t.kind === 'INSPECTION' && !siteId) throw new BadRequestException('Pick the site you’re inspecting');
+    if (MANAGER_FORM_KINDS.includes(t.kind) && !siteId) throw new BadRequestException(t.kind === 'INSPECTION' ? 'Pick the site you’re inspecting' : 'Pick the site that had the major clean');
     if (t.kind === 'FORM' && !siteId && entry) siteId = entry.siteId;
 
     if (siteId) {
@@ -195,7 +198,7 @@ export class SubmissionsService {
       ...toSummary(s),
       sections,
       answers,
-      score: scoreAnswers(sections, answers),
+      score: scoreAnswers(sections, answers, s.kind),
       attachments: s.attachments.map((a): FormAttachment => ({ id: a.id, itemId: a.itemId, kind: a.kind, url: `/submissions/attachments/${a.id}` })),
       timeEntryId: s.timeEntryId,
       canEdit: s.userId === auth.userId && s.status === 'IN_PROGRESS',
@@ -247,7 +250,7 @@ export class SubmissionsService {
     const problems = answerProblems(sections, answers, true);
     if (problems.length) throw badAnswers(problems);
     this.checkPhotos(answers, s.attachments);
-    const score = scoreAnswers(sections, answers);
+    const score = scoreAnswers(sections, answers, s.kind);
     const passed = s.kind === 'INSPECTION' && s.passMark != null && score.percent != null ? score.percent >= s.passMark : null;
 
     // Photos taken then removed from the answers aren't kept.
@@ -330,7 +333,9 @@ export class SubmissionsService {
         // A missing file shouldn't stop the report.
       }
     }
-    return { submission: await this.get(auth, id), site, photos, attachmentMime: new Map(s.attachments.map((a) => [a.id, a.mimeType])) };
+    const reportNumber =
+      s.kind === 'MAJOR_CLEAN' && s.submittedAt ? await this.prisma.formSubmission.count({ where: { kind: 'MAJOR_CLEAN', status: 'SUBMITTED', submittedAt: { lte: s.submittedAt } } }) : undefined;
+    return { submission: await this.get(auth, id), site, photos, attachmentMime: new Map(s.attachments.map((a) => [a.id, a.mimeType])), reportNumber };
   }
 
   /** Per site: how many visits had their checklist done, and how inspections went. */

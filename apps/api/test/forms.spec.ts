@@ -80,9 +80,9 @@ describe('Checklists, inspections and forms', () => {
   describe('designing forms', () => {
     it('adds the starter templates once, and they are valid', async () => {
       const first = await http().post('/api/forms/starter-templates').set(as(owner)).expect(201);
-      expect(first.body.map((t: { kind: string }) => t.kind).sort()).toEqual(['CHECKLIST', 'CHECKLIST', 'FORM', 'INSPECTION']);
+      expect(first.body.map((t: { kind: string }) => t.kind).sort()).toEqual(['CHECKLIST', 'CHECKLIST', 'FORM', 'INSPECTION', 'MAJOR_CLEAN']);
       const again = await http().post('/api/forms/starter-templates').set(as(owner)).expect(201);
-      expect(again.body).toHaveLength(4);
+      expect(again.body).toHaveLength(5);
       const insp = first.body.find((t: { kind: string }) => t.kind === 'INSPECTION');
       expect(insp.passMark).toBe(85);
     });

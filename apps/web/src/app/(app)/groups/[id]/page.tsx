@@ -69,6 +69,11 @@ export default function GroupPage() {
         actions={
           <>
             <GroupChatButton groupId={g.id} />
+            {user && ['OWNER', 'ADMIN', 'SUPERVISOR'].includes(user.role) && (
+              <Link href={`/client-portal/${g.id}`} className="btn-secondary">
+                🏫 Client portal
+              </Link>
+            )}
             <Link href="/groups" className="btn-secondary">
               ← All groups
             </Link>
@@ -113,7 +118,7 @@ export default function GroupPage() {
 
           {[
             { title: `Staff (${staff.length})`, list: staff, empty: 'No staff in this group yet.' },
-            { title: `Client contacts (${clients.length})`, list: clients, empty: 'No client contacts yet. Add people with the Client contact role to give them portal access later.' },
+            { title: `Client contacts (${clients.length})`, list: clients, empty: 'No client contacts yet. Add people with the Client contact role here to give them this contract’s client portal.' },
           ].map((block) => (
             <section key={block.title} className="card p-6">
               <div className="mb-4 flex items-center justify-between">

@@ -28,6 +28,23 @@ const envSchema = z.object({
   ANTHROPIC_API_KEY: z.string().optional().default(''),
   /** Only for tests (a pretend Claude server). Leave blank. */
   ANTHROPIC_BASE_URL: z.string().url().optional(),
+  /**
+   * Sending email (reports to schools). Any SMTP service works, e.g. Microsoft 365 (smtp.office365.com, port 587)
+   * or Amazon SES (Sydney). Leave SMTP_HOST blank until it's set up: reports are still shared in the portal.
+   */
+  SMTP_HOST: z.string().optional().default(''),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  /** true for port 465 (encrypted from the start). Port 587 upgrades to encryption automatically. */
+  SMTP_SECURE: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
+  SMTP_USER: z.string().optional().default(''),
+  SMTP_PASS: z.string().optional().default(''),
+  /** Who emails come from, e.g. "Enviro Facility Services <reports@envirofs.com.au>". */
+  MAIL_FROM: z.string().optional().default(''),
+  /** Only for tests: "test" keeps emails in memory instead of sending them. */
+  MAIL_TRANSPORT: z.enum(['smtp', 'test']).default('smtp'),
   COOKIE_SECURE: z
     .string()
     .optional()

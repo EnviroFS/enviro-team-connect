@@ -15,6 +15,8 @@ export function MyFormsCard({ refresh }: { refresh: unknown }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [inspection, setInspection] = useState('');
   const [inspectSite, setInspectSite] = useState('');
+  const [majorClean, setMajorClean] = useState('');
+  const [majorSite, setMajorSite] = useState('');
 
   useEffect(() => {
     api<MyForms>('/me/forms').then(setMine).catch((e) => setError(errorMessage(e)));
@@ -110,6 +112,40 @@ export function MyFormsCard({ refresh }: { refresh: unknown }) {
           </select>
           <button className="btn-primary w-full py-3" disabled={!inspection || !inspectSite || !!busy} onClick={() => void start(inspection, inspectSite)}>
             Start inspection
+          </button>
+        </section>
+      )}
+
+      {mine.majorCleans.length > 0 && mine.inspectionSites.length > 0 && (
+        <section className="card space-y-3 p-5">
+          <div>
+            <h2 className="font-semibold">End of major clean report</h2>
+            <p className="text-sm text-neutral-600">Before and after photos room by room, then sign off. You can send the PDF to the school when it’s done.</p>
+          </div>
+          {mine.majorCleans.length > 1 && (
+            <select className="input" value={majorClean} onChange={(e) => setMajorClean(e.target.value)} aria-label="Report">
+              <option value="">Which report?</option>
+              {mine.majorCleans.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <select className="input" value={majorSite} onChange={(e) => setMajorSite(e.target.value)} aria-label="Site for major clean">
+            <option value="">Which site?</option>
+            {mine.inspectionSites.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+          <button
+            className="btn-primary w-full py-3"
+            disabled={(!majorClean && mine.majorCleans.length > 1) || !majorSite || !!busy}
+            onClick={() => void start(majorClean || mine.majorCleans[0]!.id, majorSite)}
+          >
+            Start major clean report
           </button>
         </section>
       )}

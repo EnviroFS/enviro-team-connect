@@ -6,7 +6,11 @@ import {
   ITEM_TYPE_LABELS,
   ITEM_TYPES,
   newItemId,
+  PHOTO_STAGE_HELP,
+  PHOTO_STAGE_LABELS,
+  PHOTO_STAGES,
   SCORED_TYPES,
+  type PhotoStage,
   type FormItem,
   type FormKind,
   type FormSection,
@@ -31,7 +35,7 @@ const TYPE_ICONS: Record<ItemType, string> = {
 export function blankItem(kind: FormKind): FormItem {
   return {
     id: newItemId(),
-    type: kind === 'INSPECTION' ? 'RATING' : kind === 'CHECKLIST' ? 'CHECK' : 'TEXT',
+    type: kind === 'INSPECTION' || kind === 'MAJOR_CLEAN' ? 'RATING' : kind === 'CHECKLIST' ? 'CHECK' : 'TEXT',
     label: '',
     help: null,
     required: kind !== 'FORM',
@@ -102,7 +106,7 @@ export function FormBuilder({ kind, sections, onChange }: { kind: FormKind; sect
           }}
         >
           <div className="flex items-center gap-2 border-b border-neutral-200 bg-brand-50 px-4 py-2.5">
-            <span className="text-xs font-semibold uppercase tracking-wide text-brand-700">{kind === 'INSPECTION' ? 'Area' : 'Section'}</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-brand-700">{kind === 'INSPECTION' || kind === 'MAJOR_CLEAN' ? 'Area' : 'Section'}</span>
             <input
               className="flex-1 rounded border border-transparent bg-transparent px-2 py-1 font-semibold hover:border-neutral-300 focus:border-brand-600 focus:bg-white focus:outline-none"
               value={section.title}
@@ -177,6 +181,7 @@ export function FormBuilder({ kind, sections, onChange }: { kind: FormKind; sect
                     <span className="hidden shrink-0 gap-1 sm:flex">
                       {item.required && item.type !== 'INSTRUCTION' && <Tag>Required</Tag>}
                       {item.requirePhoto && <Tag>📷</Tag>}
+                      {item.type === 'PHOTO' && item.photoStage && <Tag>{PHOTO_STAGE_LABELS[item.photoStage]}</Tag>}
                       {item.weight > 1 && SCORED_TYPES.includes(item.type) && <Tag>×{item.weight}</Tag>}
                       {item.showIf && <Tag>If…</Tag>}
                     </span>
@@ -210,7 +215,7 @@ export function FormBuilder({ kind, sections, onChange }: { kind: FormKind; sect
                         </div>
                         <div>
                           <label className="label">Answer type</label>
-                          <select className="input" value={item.type} onChange={(e) => setItem(si, ii, { type: e.target.value as ItemType })}>
+                          <select className="input" value={item.type} onChange={(e) => setItem(si, ii, { type: e.target.value as ItemType, ...(e.target.value !== 'PHOTO' ? { photoStage: null } : {}) })}>
                             {ITEM_TYPES.map((t) => (
                               <option key={t} value={t}>
                                 {ITEM_TYPE_LABELS[t]}
@@ -250,6 +255,23 @@ export function FormBuilder({ kind, sections, onChange }: { kind: FormKind; sect
                             <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={item.required} onChange={(e) => setItem(si, ii, { required: e.target.checked })} />
                             Must be answered
                           </label>
+                          {item.type === 'PHOTO' && (
+                            <label className="flex items-center gap-2">
+                              Photo type
+                              <select
+                                className="input w-auto py-1"
+                                value={item.photoStage ?? ''}
+                                onChange={(e) => setItem(si, ii, { photoStage: (e.target.value || null) as PhotoStage | null })}
+                              >
+                                <option value="">Normal photos</option>
+                                {PHOTO_STAGES.map((p) => (
+                                  <option key={p} value={p}>
+                                    {PHOTO_STAGE_HELP[p]}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
                           {!['PHOTO', 'SIGNATURE'].includes(item.type) && (
                             <label className="flex items-center gap-2">
                               <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={item.requirePhoto} onChange={(e) => setItem(si, ii, { requirePhoto: e.target.checked })} />
@@ -335,7 +357,7 @@ export function FormBuilder({ kind, sections, onChange }: { kind: FormKind; sect
           setOpen(it.id);
         }}
       >
-        + Add {kind === 'INSPECTION' ? 'area' : 'section'}
+        + Add {kind === 'INSPECTION' || kind === 'MAJOR_CLEAN' ? 'area' : 'section'}
       </button>
     </div>
   );

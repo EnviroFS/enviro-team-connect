@@ -23,7 +23,7 @@ import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { dayLabel, todayKey } from '@/lib/dates';
 
-const KIND_ICON: Record<FormKind, string> = { CHECKLIST: '☑', INSPECTION: '★', FORM: '✎' };
+const KIND_ICON: Record<FormKind, string> = { CHECKLIST: '☑', INSPECTION: '★', MAJOR_CLEAN: '✦', FORM: '✎' };
 
 export default function FormsPage() {
   const { user } = useAuth();
@@ -231,10 +231,12 @@ function CreateForm({ onClose }: { onClose: () => void }) {
     if (!name.trim()) return setError('Give the form a name');
     setBusy(true);
     try {
-      const first = { ...blankItem(kind), label: kind === 'CHECKLIST' ? 'Bins emptied' : kind === 'INSPECTION' ? 'Floors' : 'Details' };
+      const first = { ...blankItem(kind), label: kind === 'CHECKLIST' ? 'Bins emptied' : kind === 'INSPECTION' ? 'Floors' : kind === 'MAJOR_CLEAN' ? 'Floors - Carpets/Hard Surfaces' : 'Details' };
+      // Inspections and major cleans start with a star-rated check, the same as the SafetyCulture reports.
+      const items = [first];
       const t = await api<FormTemplate>('/forms', {
         method: 'POST',
-        json: { name, kind, passMark: kind === 'INSPECTION' ? 85 : null, sections: [{ id: newItemId(), title: kind === 'INSPECTION' ? 'Classrooms' : 'Tasks', items: [first] }] },
+        json: { name, kind, passMark: kind === 'INSPECTION' ? 85 : null, sections: [{ id: newItemId(), title: kind === 'INSPECTION' || kind === 'MAJOR_CLEAN' ? 'Classrooms' : 'Tasks', items }] },
       });
       router.push(`/forms/${t.id}`);
     } catch (err) {

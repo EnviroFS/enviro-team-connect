@@ -143,8 +143,8 @@ function schoolInspection(): FormTemplateInput {
         id: 'toilets',
         title: 'Toilets and amenities',
         items: [
-          item('PASS_FAIL', 'Toilets and urinals clean, no odour', { id: 'tlt-clean', weight: 3 }),
-          item('PASS_FAIL', 'Consumables stocked', { id: 'tlt-stock' }),
+          rate('Toilets and urinals clean, no odour', { id: 'tlt-clean', weight: 3 }),
+          rate('Consumables stocked', { id: 'tlt-stock' }),
           rate('Floors', { id: 'tlt-floors', weight: 2 }),
           rate('Basins, mirrors and fittings', { id: 'tlt-basins' }),
           item('PHOTO', 'Photos', { id: 'tlt-photos', required: false }),
@@ -155,9 +155,9 @@ function schoolInspection(): FormTemplateInput {
         id: 'safety',
         title: 'Safety and equipment',
         items: [
-          item('PASS_FAIL', 'Chemicals stored and labelled correctly', { id: 'saf-chem', weight: 2 }),
-          item('PASS_FAIL', 'Cleaner’s room tidy and locked', { id: 'saf-room' }),
-          item('PASS_FAIL', 'Equipment in good condition', { id: 'saf-equip' }),
+          rate('Chemicals stored and labelled correctly', { id: 'saf-chem', weight: 2 }),
+          rate('Cleaner’s room tidy and locked', { id: 'saf-room' }),
+          rate('Equipment in good condition', { id: 'saf-equip' }),
         ],
       },
       {
@@ -169,6 +169,71 @@ function schoolInspection(): FormTemplateInput {
           item('SIGNATURE', 'Client signature', { id: 'so-client-sig', showIf: { itemId: 'so-client', equals: 'YES' } }),
           item('SIGNATURE', 'Inspector signature', { id: 'so-sig' }),
         ],
+      },
+    ],
+  };
+}
+
+/**
+ * End of major clean (summer break, end of term). Laid out like the SafetyCulture "Summer Break Cleaning" report
+ * Enviro already sends schools: each area's items are rated 1 to 5 with photos, then observations and a sign-off.
+ * Ratings count as points out of 5, so the score reads the same way (for example 97 / 100).
+ */
+function majorCleanReport(): FormTemplateInput {
+  n = 400;
+  const area = (prefix: string, title: string, items: string[]) => ({
+    id: prefix,
+    title,
+    items: items.map((label, i) => rate(label, { id: `${prefix}-${i + 1}`, help: i === 0 ? 'Rate 1 to 5 and add photos. Use N/A if the site doesn’t have it.' : null })),
+  });
+  return {
+    name: 'End of major clean report',
+    kind: 'MAJOR_CLEAN',
+    description:
+      'Summer break or end-of-term major clean. Rate each item 1 to 5 and add photos as you walk the site, note any maintenance faults, then sign off and send the PDF to the school.',
+    passMark: null,
+    sections: [
+      {
+        id: 'cover',
+        title: 'Front of the school',
+        items: [
+          item('PHOTO', 'Photo of the front of the school', {
+            id: 'cover-photo',
+            photoStage: 'COVER',
+            help: 'Take one wide photo of the front of the school. It goes large at the top of the report.',
+          }),
+        ],
+      },
+      area('ent', 'Entrances/Foyers/Lobbies', ['Building Glass - Doors/Windows', 'Ceiling/Walls/Doors - Free of Cobwebs', 'Floors - Carpets/Hard Surfaces', 'Bins - Liners/Recycling/Waste']),
+      area('kit', 'Kitchens', ['Basins/Bins/Dispensers/Sinks/Splash Back', 'Fridges - Top of the Fridge/Outside', 'Bench Tops/Cupboards/Stove Tops/Ovens', 'Floors - Hard Surface/Carpets']),
+      area('tlt', 'Toilets/Showers', [
+        'Toilet Bowls & Seats/Urinals/Button Plates/Hand Dryers',
+        'Toilet Doors & Partitions',
+        'Walls - Mirrors/Tiles/Roof',
+        'Hard Surfaces',
+        'Showers - Walls/Floors/Tapware/Curtains',
+      ]),
+      area('off', 'Offices/Labs/Open Areas/Classrooms/Stairs', [
+        'Bins - Liners/Recycling/Waste',
+        'Windows - Blinds/Curtains/Ledges',
+        'Carpets - Edges/Skirtings/Spottings',
+        'Dusting - Desktops/Lockers/Benches/Cobwebs/Vents/Fans',
+        'Furniture - Chairs/Couches/Soft Furnishings',
+        'Walls - Painted/Tiled/Cushioned',
+        'Stairs - Internal/Fire Stairs',
+      ]),
+      {
+        id: 'obs',
+        title: 'Observations',
+        items: [
+          item('TEXT', 'Maintenance faults to report', { id: 'obs-faults', help: 'Anything broken or damaged the school should know about. Add photos.' }),
+          item('TEXT', 'Comments and suggestions', { id: 'obs-comments' }),
+        ],
+      },
+      {
+        id: 'signoff',
+        title: 'Sign-off',
+        items: [item('SIGNATURE', 'Manager signature', { id: 'so-sig', help: 'Type your full name and sign to confirm the site was checked.' })],
       },
     ],
   };
@@ -198,5 +263,5 @@ function suppliesForm(): FormTemplateInput {
 }
 
 export function starterTemplates(): FormTemplateInput[] {
-  return [schoolChecklist(), elcChecklist(), schoolInspection(), suppliesForm()];
+  return [schoolChecklist(), elcChecklist(), schoolInspection(), majorCleanReport(), suppliesForm()];
 }

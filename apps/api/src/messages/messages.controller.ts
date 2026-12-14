@@ -15,8 +15,9 @@ import { CurrentAuth, Roles, type AuthContext } from '../common/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { AnnouncementsService } from './announcements.service';
 import { ChatsService } from './chats.service';
+import { PortalService } from '../portal/portal.service';
 
-/** Everyone except client contacts (they get the client portal in Stage 5). */
+/** Everyone except client contacts (they use the client portal instead). */
 const STAFF = ['OWNER', 'ADMIN', 'SUPERVISOR', 'TEAM_LEADER', 'CLEANER'] as const;
 const uuid = new ParseUUIDPipe();
 const pinSchema = z.object({ pinned: z.boolean() });
@@ -27,13 +28,14 @@ export class ChatsController {
   constructor(
     private readonly chats: ChatsService,
     private readonly announcements: AnnouncementsService,
+    private readonly portal: PortalService,
   ) {}
 
   @Get('me/unread')
   @Roles(...STAFF)
   async unread(@CurrentAuth() auth: AuthContext): Promise<UnreadCounts> {
-    const [chats, announcements] = await Promise.all([this.chats.unreadTotal(auth), this.announcements.unreadCount(auth)]);
-    return { chats, announcements };
+    const [chats, announcements, portal] = await Promise.all([this.chats.unreadTotal(auth), this.announcements.unreadCount(auth), this.portal.unreadTotal(auth)]);
+    return { chats, announcements, portal };
   }
 
   @Get('directory')

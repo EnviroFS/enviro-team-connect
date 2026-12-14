@@ -4,7 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { MFA_REQUIRED_ROLES, type Role } from '@enviro/shared';
 import { loadConfig } from '../config';
 import { PrismaService } from '../prisma/prisma.service';
-import { ALLOW_WITHOUT_MFA, IS_PUBLIC, ROLES_KEY, type AuthedRequest } from './decorators';
+import { ALLOW_WITHOUT_MFA, CLIENT_ALLOWED, IS_PUBLIC, ROLES_KEY, type AuthedRequest } from './decorators';
 
 interface AccessPayload {
   sub: string;
@@ -57,6 +57,10 @@ export class AuthGuard implements CanActivate {
 
     const allowed = this.reflector.getAllAndOverride<Role[] | undefined>(ROLES_KEY, targets);
     if (allowed && !allowed.includes(role)) {
+      throw new ForbiddenException("You don't have permission to do that");
+    }
+    // Client contacts only see what has been shared with them: every route is closed unless it says otherwise.
+    if (role === 'CLIENT' && !allowed?.includes('CLIENT') && !this.reflector.getAllAndOverride<boolean>(CLIENT_ALLOWED, targets)) {
       throw new ForbiddenException("You don't have permission to do that");
     }
 

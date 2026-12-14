@@ -18,6 +18,8 @@ export async function createApp(): Promise<INestApplication> {
   app.use(/^\/api\/(submissions\/[^/]+\/attachments|chats\/[^/]+\/messages)$/, json({ limit: '5mb' }));
   // Policy documents are uploaded as raw file bytes (up to 20 MB) to this one route.
   app.use(/^\/api\/policies\/[^/]+\/draft\/file$/, raw({ type: 'application/octet-stream', limit: '21mb' }));
+  // Client portal photos and files are uploaded the same way (up to 20 MB).
+  app.use(/^\/api\/portal\/groups\/[^/]+\/files$/, raw({ type: 'application/octet-stream', limit: '21mb' }));
   app.use(json({ limit: '1mb' }));
   app.use(urlencoded({ extended: false, limit: '1mb' }));
   // Behind a load balancer in production: trust its record of the visitor's address.

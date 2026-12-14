@@ -6,18 +6,46 @@ import { z } from 'zod';
  * each holding questions ("items"). The same rules below check answers on the phone and on the server.
  */
 
-export const FORM_KINDS = ['CHECKLIST', 'INSPECTION', 'FORM'] as const;
+export const FORM_KINDS = ['CHECKLIST', 'INSPECTION', 'MAJOR_CLEAN', 'FORM'] as const;
 export type FormKind = (typeof FORM_KINDS)[number];
 export const FORM_KIND_LABELS: Record<FormKind, string> = {
   CHECKLIST: 'Cleaning checklist',
   INSPECTION: 'Quality inspection',
+  MAJOR_CLEAN: 'End of major clean report',
   FORM: 'Other form',
 };
 export const FORM_KIND_HELP: Record<FormKind, string> = {
   CHECKLIST: 'Cleaners tick these off on their phone during a shift. Shows up when they clock on at an assigned site.',
   INSPECTION: 'Supervisors and team leaders score a site area by area. Gives a percentage and a client-ready PDF report.',
+  MAJOR_CLEAN:
+    'Managers record a holiday or end-of-term major clean room by room, with before and after photos and a sign-off. Gives a branded PDF you can send to the school and its client portal.',
   FORM: 'Anything else: supply orders, hazard notes, key handovers. Any staff member can fill these in.',
 };
+
+/** Kinds only managers (team leader and up) can fill in, always for a chosen site. */
+export const MANAGER_FORM_KINDS: readonly FormKind[] = ['INSPECTION', 'MAJOR_CLEAN'];
+/** Kinds whose PDF report can be sent to the client (portal and email). */
+export const CLIENT_REPORT_KINDS: readonly FormKind[] = ['INSPECTION', 'MAJOR_CLEAN'];
+
+/** For photo questions on a major clean report: is it the "before" or "after" shot? Shown side by side in the PDF. */
+export const PHOTO_STAGES = ['BEFORE', 'AFTER', 'COVER'] as const;
+export type PhotoStage = (typeof PHOTO_STAGES)[number];
+export const PHOTO_STAGE_LABELS: Record<PhotoStage, string> = { BEFORE: 'Before', AFTER: 'After', COVER: 'Cover photo' };
+/** What each photo type does in the report, for the form builder. */
+export const PHOTO_STAGE_HELP: Record<PhotoStage, string> = {
+  BEFORE: 'Before photos (shown side by side in the report)',
+  AFTER: 'After photos (shown side by side in the report)',
+  COVER: 'Cover photo (shown large at the top of the report)',
+};
+
+/** The first cover photo taken (for example the front of the school), shown large under the report heading. */
+export function coverPhotoId(sections: FormSection[], answers: Answers): string | null {
+  for (const sec of sections) for (const item of sec.items) if (item.type === 'PHOTO' && item.photoStage === 'COVER') {
+    const id = answers[item.id]?.photoIds?.[0];
+    if (id) return id;
+  }
+  return null;
+}
 
 export const ITEM_TYPES = ['CHECK', 'PASS_FAIL', 'RATING', 'YES_NO', 'TEXT', 'NUMBER', 'DATE', 'DROPDOWN', 'PHOTO', 'SIGNATURE', 'INSTRUCTION'] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
@@ -78,6 +106,8 @@ export const formItemSchema = z.object({
   weight: z.number().int().min(1).max(5).default(1),
   /** Choices for "Pick from a list". */
   options: z.array(z.string().trim().min(1).max(100)).max(50).default([]),
+  /** Photo questions only: marks a "before" or "after" photo so reports can show them side by side. */
+  photoStage: z.enum(PHOTO_STAGES).nullable().optional(),
   /** Only show this question when an earlier answer matches. */
   showIf: z.object({ itemId: id, equals: z.string().max(100) }).nullable().optional(),
 });
@@ -102,6 +132,7 @@ export function templateProblems(sections: FormSection[]): string[] {
     for (const item of s.items) {
       count++;
       if (seen.has(item.id)) problems.push(`Two questions share the id "${item.id}"`);
+      if (item.photoStage && item.type !== 'PHOTO') problems.push(`"${item.label}" isn't a photo question, so it can't be a before, after or cover photo`);
       if (item.type === 'DROPDOWN' && item.options.length < 2) problems.push(`"${item.label}" needs at least two choices`);
       if (item.showIf) {
         const src = seen.get(item.showIf.itemId);
@@ -225,10 +256,12 @@ export function isIssue(item: FormItem, answer: Answer | undefined): boolean {
 }
 
 /** Points earned out of points possible for one scored answer, or null when it doesn't count (N/A, blank, hidden). */
-function points(item: FormItem, answer: Answer | undefined): { earned: number; possible: number } | null {
+function points(item: FormItem, answer: Answer | undefined, ratingPoints = false): { earned: number; possible: number } | null {
   const v = answer?.value;
   if (v == null || v === '' || v === 'NA') return null;
   const w = item.weight ?? 1;
+  // Major clean reports count a rating as points out of 5 (4 stars = 4 / 5), the same as the SafetyCulture reports schools know.
+  if (ratingPoints && item.type === 'RATING' && typeof v === 'number') return { earned: v * w, possible: 5 * w };
   if (item.type === 'CHECK') return { earned: v === 'DONE' ? w : 0, possible: w };
   if (item.type === 'PASS_FAIL') return { earned: v === 'PASS' ? w : 0, possible: w };
   if (item.type === 'RATING' && typeof v === 'number') return { earned: ((v - 1) / 4) * w, possible: w };
@@ -257,8 +290,15 @@ export interface ScoreResult {
 
 const pct = (earned: number, possible: number) => (possible > 0 ? Math.round((earned / possible) * 1000) / 10 : null);
 
-/** Works out the score, area by area. A 1-star rating counts 0%, 3 stars 50%, 5 stars 100%. */
-export function scoreAnswers(sections: FormSection[], answers: Answers): ScoreResult {
+/** Ratings score as points out of 5 for these kinds (4 stars = 80%), instead of 1 star = 0% … 5 stars = 100%. */
+export const RATING_POINTS_KINDS: readonly FormKind[] = ['MAJOR_CLEAN'];
+
+/**
+ * Works out the score, area by area. Normally a 1-star rating counts 0%, 3 stars 50%, 5 stars 100%.
+ * For major clean reports a rating is points out of 5, so 4 stars is 4 / 5 (80%).
+ */
+export function scoreAnswers(sections: FormSection[], answers: Answers, kind?: FormKind): ScoreResult {
+  const ratingPoints = kind != null && RATING_POINTS_KINDS.includes(kind);
   const byId = itemIndex(sections);
   let earned = 0;
   let possible = 0;
@@ -275,7 +315,7 @@ export function scoreAnswers(sections: FormSection[], answers: Answers): ScoreRe
       total++;
       if (hasAnswer(item, answers[item.id])) answered++;
       if (isIssue(item, answers[item.id])) si++;
-      const p = points(item, answers[item.id]);
+      const p = points(item, answers[item.id], ratingPoints);
       if (p) {
         se += p.earned;
         sp += p.possible;
@@ -399,6 +439,8 @@ export interface MyForms {
   site: { id: string; name: string } | null;
   checklists: { template: FormTemplateSummary; submission: SubmissionSummary | null }[];
   inspections: FormTemplateSummary[];
+  /** End of major clean reports (managers only). */
+  majorCleans: FormTemplateSummary[];
   forms: FormTemplateSummary[];
   drafts: SubmissionSummary[];
   /** Sites they can run an inspection at. */

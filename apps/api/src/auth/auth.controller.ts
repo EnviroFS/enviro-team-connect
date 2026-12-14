@@ -11,7 +11,7 @@ import {
   resetPasswordSchema,
 } from '@enviro/shared';
 import { z } from 'zod';
-import { AllowWithoutMfa, CurrentAuth, Public, type AuthContext } from '../common/decorators';
+import { AllowWithoutMfa, ClientAllowed, CurrentAuth, Public, type AuthContext } from '../common/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { loadConfig, REFRESH_COOKIE, REFRESH_TOKEN_TTL_DAYS } from '../config';
 import { AuthService, type RequestMeta } from './auth.service';
@@ -43,6 +43,8 @@ function deliver(req: Request, res: Response, result: object & { refreshToken?: 
 
 const refreshBody = z.object({ refreshToken: z.string().optional() }).default({});
 
+// Signing in, out and managing your own password work for everyone, client contacts included.
+@ClientAllowed()
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}

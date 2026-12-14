@@ -14,7 +14,7 @@ export function refreshUnread() {
 
 /** Unread chat messages and announcements, checked every 30 seconds while the app is open. */
 export function useUnread(enabled = true): UnreadCounts {
-  const [counts, setCounts] = useState<UnreadCounts>({ chats: 0, announcements: 0 });
+  const [counts, setCounts] = useState<UnreadCounts>({ chats: 0, announcements: 0, portal: 0 });
   useEffect(() => {
     if (!enabled) return;
     let live = true;

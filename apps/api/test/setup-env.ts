@@ -18,3 +18,6 @@ process.env.XERO_API_URL = 'http://127.0.0.1:4599';
 // A pretend Claude server runs on this port during the assistant tests. The real key is never used in tests.
 process.env.ANTHROPIC_API_KEY = '';
 process.env.ANTHROPIC_BASE_URL = 'http://127.0.0.1:4598';
+process.env.MAIL_TRANSPORT = 'test';
+process.env.SMTP_HOST = 'smtp.test.invalid';
+process.env.MAIL_FROM = 'Enviro Facility Services <reports@test.invalid>';

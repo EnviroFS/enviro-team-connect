@@ -7,6 +7,7 @@
 // Training: courses of video lessons with quizzes, who must do them, and who has.
 // Policies: company policies and procedures that staff read and accept.
 // Assistant: Claude for managers (questions, drafting, daily briefs) and what it costs.
+// Client portal: what Enviro shares with each contract's client contacts, their messages and uploads, and emails sent.
 
 generator client {
   provider = "prisma-client-js"
@@ -120,6 +121,11 @@ model User {
   assistantUsage    AssistantUsage[]
   dailyBriefs       DailyBrief[]
   policySignoffs    PolicySignoff[]
+  portalItems       PortalItem[]               @relation("PortalItemPublisher")
+  portalMessages    PortalMessage[]
+  portalFiles       PortalFile[]
+  portalReads       PortalRead[]
+  emailsSent        EmailLog[]
 
   @@index([role])
   @@index([status])
@@ -228,6 +234,7 @@ model Site {
   timeEntries     TimeEntry[]
   formAssignments FormAssignment[]
   formSubmissions FormSubmission[]
+  portalItems     PortalItem[]
 
   @@index([status])
   @@index([name])
@@ -252,6 +259,10 @@ model ContractGroup {
   conversation    Conversation?
   announcements   AnnouncementGroup[]
   trainingCourses TrainingCourseGroup[]
+  portalItems     PortalItem[]
+  portalMessages  PortalMessage[]
+  portalFiles     PortalFile[]
+  portalReads     PortalRead[]
 }
 
 model ContractGroupSite {
@@ -425,6 +436,7 @@ model Setting {
 enum FormKind {
   CHECKLIST
   INSPECTION
+  MAJOR_CLEAN
   FORM
 }
 
@@ -500,6 +512,7 @@ model FormSubmission {
   updatedAt       DateTime         @updatedAt
 
   attachments FormAttachment[]
+  portalItems PortalItem[]
 
   @@index([kind, submittedAt])
   @@index([siteId, submittedAt])
@@ -856,4 +869,114 @@ model DailyBrief {
   generatedAt DateTime @default(now())
 
   @@unique([userId, date])
+}
+
+// ---------------- Client portal ----------------
+
+enum PortalItemKind {
+  REPORT
+  DOCUMENT
+}
+
+enum EmailStatus {
+  SENT
+  FAILED
+  NOT_SET_UP
+}
+
+/// Something Enviro has shared with a contract's client contacts. Clients see these and nothing else.
+model PortalItem {
+  id             String          @id @default(uuid()) @db.Uuid
+  groupId        String          @db.Uuid
+  group          ContractGroup   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  siteId         String?         @db.Uuid
+  site           Site?           @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  kind           PortalItemKind
+  title          String
+  /// A short message shown with it (and in the email).
+  note           String?
+  /// The inspection or major clean report it came from. The PDF is saved at the moment it was shared.
+  submissionId   String?         @db.Uuid
+  submission     FormSubmission? @relation(fields: [submissionId], references: [id], onDelete: SetNull)
+  fileId         String          @unique @db.Uuid
+  file           PortalFile      @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  publishedById  String?         @db.Uuid
+  publishedBy    User?           @relation("PortalItemPublisher", fields: [publishedById], references: [id], onDelete: SetNull)
+  publishedAt    DateTime        @default(now())
+  /// First time a client contact opened it.
+  clientViewedAt DateTime?
+  /// Taken down: clients can no longer see it. Kept for the record.
+  withdrawnAt    DateTime?
+  withdrawnById  String?         @db.Uuid
+
+  emails EmailLog[]
+
+  @@index([groupId, publishedAt])
+  @@index([submissionId])
+}
+
+/// A message in a contract's client conversation (client contacts and Enviro managers).
+model PortalMessage {
+  id         String        @id @default(uuid()) @db.Uuid
+  groupId    String        @db.Uuid
+  group      ContractGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  senderId   String        @db.Uuid
+  sender     User          @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  /// True when a client contact sent it.
+  fromClient Boolean
+  body       String
+  createdAt  DateTime      @default(now())
+
+  files PortalFile[]
+
+  @@index([groupId, createdAt])
+}
+
+/// A file in the client portal: a shared report or document, or a photo/file attached to a message.
+model PortalFile {
+  id           String         @id @default(uuid()) @db.Uuid
+  groupId      String         @db.Uuid
+  group        ContractGroup  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  uploadedById String?        @db.Uuid
+  uploadedBy   User?          @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  messageId    String?        @db.Uuid
+  message      PortalMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  storageKey   String         @unique
+  createdAt    DateTime       @default(now())
+
+  item PortalItem?
+
+  @@index([groupId])
+  @@index([messageId])
+}
+
+/// How far each person has read a contract's client conversation and shared items.
+model PortalRead {
+  groupId    String        @db.Uuid
+  group      ContractGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId     String        @db.Uuid
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastReadAt DateTime      @default(now())
+
+  @@id([groupId, userId])
+}
+
+/// Every email the app has tried to send, and whether it went.
+model EmailLog {
+  id           String      @id @default(uuid()) @db.Uuid
+  toEmail      String
+  subject      String
+  status       EmailStatus
+  error        String?
+  portalItemId String?     @db.Uuid
+  portalItem   PortalItem? @relation(fields: [portalItemId], references: [id], onDelete: SetNull)
+  sentById     String?     @db.Uuid
+  sentBy       User?       @relation(fields: [sentById], references: [id], onDelete: SetNull)
+  createdAt    DateTime    @default(now())
+
+  @@index([portalItemId])
+  @@index([createdAt])
 }
