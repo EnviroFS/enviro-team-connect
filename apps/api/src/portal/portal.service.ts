@@ -4,7 +4,10 @@ import {
   BUSINESS_TZ,
   CLIENT_REPORT_KINDS,
   FORM_KIND_LABELS,
+  type ClientContactInput,
   type ClientPortalGroup,
+  type ContactSaveResult,
+  MAX_CLIENT_CONTACTS,
   type EmailLogRow,
   type EmailSuggestion,
   type PortalContact,
@@ -20,8 +23,10 @@ import {
   type ShareResult,
 } from '@enviro/shared';
 import { AuditService } from '../audit/audit.service';
+import { TokensService } from '../auth/tokens.service';
+import { randomToken, sha256 } from '../common/crypto';
 import type { AuthContext } from '../common/decorators';
-import { loadConfig } from '../config';
+import { INVITE_TTL_HOURS, loadConfig } from '../config';
 import { FileStorageService } from '../forms/file-storage.service';
 import { buildReportPdf } from '../forms/report-pdf';
 import { SubmissionsService } from '../forms/submissions.service';
@@ -87,6 +92,7 @@ export class PortalService {
     private readonly files: FileStorageService,
     private readonly submissions: SubmissionsService,
     private readonly mail: MailService,
+    private readonly tokens: TokensService,
   ) {}
 
   // ---------- Access ----------
@@ -288,14 +294,168 @@ export class PortalService {
 
   // ---------- Managers' views ----------
 
-  private async contacts(groupId: string): Promise<PortalContact[]> {
-    const rows = await this.prisma.contractGroupMember.findMany({
+  // ---------- Client contacts ----------
+
+  /**
+   * Makes sure every client account in the group has a contact card (for people added on the contract group page),
+   * then lists the contacts. Portal access is the group membership, so it is always up to date.
+   */
+  private async contacts(groupId: string, viewerId?: string): Promise<PortalContact[]> {
+    const members = await this.prisma.contractGroupMember.findMany({
       where: { groupId, user: { role: 'CLIENT' } },
-      include: { user: { select: { id: true, firstName: true, lastName: true, email: true, status: true } } },
+      include: { user: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, status: true } } },
     });
-    return rows
-      .map((r) => ({ id: r.user.id, name: `${r.user.firstName} ${r.user.lastName}`, email: r.user.email, status: r.user.status }))
-      .sort((a, b) => a.name.localeCompare(b.name));
+    const cards = await this.prisma.clientContact.findMany({ where: { groupId }, select: { userId: true } });
+    const linked = new Set(cards.map((c) => c.userId));
+    const missing = members.filter((m) => !linked.has(m.user.id));
+    if (missing.length) {
+      await this.prisma.clientContact.createMany({
+        data: missing.map((m) => ({ groupId, userId: m.user.id, name: `${m.user.firstName} ${m.user.lastName}`.trim(), email: m.user.email, phone: m.user.phone })),
+        skipDuplicates: true,
+      });
+    }
+    const memberIds = new Set(members.map((m) => m.user.id));
+    const rows = await this.prisma.clientContact.findMany({
+      where: { groupId },
+      include: { user: { select: { status: true } } },
+      orderBy: [{ createdAt: 'asc' }, { name: 'asc' }],
+    });
+    return rows.map((c) => {
+      const access = !!c.userId && memberIds.has(c.userId);
+      return {
+        id: c.id,
+        name: c.name,
+        position: c.position,
+        phone: c.phone,
+        email: c.email,
+        portalAccess: access,
+        status: access ? (c.user?.status ?? 'INVITED') : 'NONE',
+        isYou: !!viewerId && c.userId === viewerId,
+      };
+    });
+  }
+
+  async listContacts(auth: AuthContext, groupId: string): Promise<PortalContact[]> {
+    await this.access(auth, groupId);
+    return this.contacts(groupId, auth.userId);
+  }
+
+  async addContact(auth: AuthContext, groupId: string, input: ClientContactInput, ip: string | null): Promise<ContactSaveResult> {
+    const { group } = await this.access(auth, groupId);
+    if (group.status !== 'ACTIVE') throw new BadRequestException('This contract isn’t active');
+    if ((await this.prisma.clientContact.count({ where: { groupId } })) >= MAX_CLIENT_CONTACTS) {
+      throw new BadRequestException(`A contract can have up to ${MAX_CLIENT_CONTACTS} contacts. Remove one first.`);
+    }
+    if (input.portalAccess) await this.assertClientEmail(input.email!);
+    const card = await this.prisma.clientContact.create({
+      data: { groupId, name: input.name, position: input.position, phone: input.phone, email: input.email ?? null, createdById: auth.userId },
+    });
+    await this.audit.record({ actorId: auth.userId, action: 'portal.contact_added', entityType: 'ClientContact', entityId: card.id, metadata: { groupId, position: input.position }, ip });
+    const invite = input.portalAccess ? await this.grantAccess(auth, card.id, ip) : null;
+    return { contact: await this.contactById(groupId, card.id, auth.userId), invite };
+  }
+
+  async updateContact(auth: AuthContext, contactId: string, input: ClientContactInput, ip: string | null): Promise<ContactSaveResult> {
+    const card = await this.prisma.clientContact.findUnique({ where: { id: contactId } });
+    if (!card) throw new NotFoundException('Not found, or you don’t have access to it');
+    await this.access(auth, card.groupId);
+    const before = (await this.contacts(card.groupId)).find((c) => c.id === contactId)!;
+    const emailChanged = (card.email ?? null) !== (input.email ?? null);
+    const isYou = card.userId === auth.userId;
+    if (isYou && (!input.portalAccess || emailChanged)) {
+      throw new BadRequestException('You can’t remove your own portal access or change your own sign-in email here. Ask Enviro or another contact.');
+    }
+    if (input.portalAccess && (!before.portalAccess || emailChanged)) await this.assertClientEmail(input.email!);
+    // A new email means a different sign-in, so the old one loses access.
+    if (before.portalAccess && (!input.portalAccess || emailChanged)) await this.removeAccess(auth, card.groupId, card.userId!, card.id, ip);
+    await this.prisma.clientContact.update({
+      where: { id: contactId },
+      data: { name: input.name, position: input.position, phone: input.phone, email: input.email ?? null, ...(emailChanged ? { userId: null } : {}) },
+    });
+    await this.audit.record({ actorId: auth.userId, action: 'portal.contact_updated', entityType: 'ClientContact', entityId: contactId, metadata: { groupId: card.groupId }, ip });
+    const invite = input.portalAccess && (!before.portalAccess || emailChanged) ? await this.grantAccess(auth, contactId, ip) : null;
+    return { contact: await this.contactById(card.groupId, contactId, auth.userId), invite };
+  }
+
+  async removeContact(auth: AuthContext, contactId: string, ip: string | null): Promise<void> {
+    const card = await this.prisma.clientContact.findUnique({ where: { id: contactId } });
+    if (!card) throw new NotFoundException('Not found, or you don’t have access to it');
+    await this.access(auth, card.groupId);
+    if (card.userId === auth.userId) throw new BadRequestException('You can’t remove yourself. Ask Enviro or another contact.');
+    if (card.userId) await this.removeAccess(auth, card.groupId, card.userId, card.id, ip);
+    await this.prisma.clientContact.delete({ where: { id: contactId } });
+    await this.audit.record({ actorId: auth.userId, action: 'portal.contact_removed', entityType: 'ClientContact', entityId: contactId, metadata: { groupId: card.groupId, name: card.name }, ip });
+  }
+
+  private async contactById(groupId: string, id: string, viewerId: string): Promise<PortalContact> {
+    return (await this.contacts(groupId, viewerId)).find((c) => c.id === id)!;
+  }
+
+  private async assertClientEmail(email: string) {
+    const existing = await this.prisma.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } }, select: { role: true } });
+    if (existing && existing.role !== 'CLIENT') {
+      throw new BadRequestException('That email belongs to an Enviro staff account, so it can’t be used for the client portal. Use a different email.');
+    }
+  }
+
+  /** Gives a contact portal access: finds or creates their client account, adds them to the contract and emails an invite. */
+  private async grantAccess(auth: AuthContext, contactId: string, ip: string | null): Promise<ContactSaveResult['invite']> {
+    const card = await this.prisma.clientContact.findUniqueOrThrow({ where: { id: contactId }, include: { group: true } });
+    const email = card.email!;
+    await this.assertClientEmail(email);
+    const existing = await this.prisma.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } });
+    const [firstName, ...rest] = card.name.split(/\s+/);
+    const { user, link } = await this.prisma.$transaction(async (tx) => {
+      const user = existing ?? (await tx.user.create({ data: { email, firstName: firstName!, lastName: rest.join(' '), phone: card.phone, role: 'CLIENT', status: 'INVITED' } }));
+      await tx.contractGroupMember.upsert({ where: { groupId_userId: { groupId: card.groupId, userId: user.id } }, create: { groupId: card.groupId, userId: user.id }, update: {} });
+      // Someone else's card already linked to this account in this contract: unlink it, so one person has one card.
+      await tx.clientContact.updateMany({ where: { groupId: card.groupId, userId: user.id, id: { not: card.id } }, data: { userId: null } });
+      await tx.clientContact.update({ where: { id: card.id }, data: { userId: user.id } });
+      let link: string | null = null;
+      if (user.status === 'INVITED') {
+        await tx.oneTimeToken.updateMany({ where: { userId: user.id, purpose: 'INVITE', usedAt: null }, data: { usedAt: new Date() } });
+        const token = randomToken();
+        await tx.oneTimeToken.create({ data: { userId: user.id, purpose: 'INVITE', tokenHash: sha256(token), expiresAt: new Date(Date.now() + INVITE_TTL_HOURS * 3_600_000) } });
+        link = `${loadConfig().WEB_ORIGIN}/accept-invite?token=${token}`;
+      }
+      await this.audit.record(
+        { actorId: auth.userId, action: 'portal.access_granted', entityType: 'ClientContact', entityId: card.id, metadata: { groupId: card.groupId, userId: user.id, newAccount: !existing }, ip },
+        tx,
+      );
+      return { user, link };
+    });
+    const where = card.group.clientName ?? card.group.name;
+    const portalUrl = `${loadConfig().WEB_ORIGIN}/portal`;
+    const target = link ?? portalUrl;
+    const action = link ? 'Set up your sign-in' : 'Open the client portal';
+    const intro = `You now have access to the Enviro Facility Services client portal for ${where}. You can see the cleaning reports we share with you, and message our team or send photos any time.`;
+    const after = link ? `This link works for ${INVITE_TTL_HOURS / 24} days. If it runs out, just ask us for a new one.` : 'Sign in with your existing details.';
+    const result = await this.mail.send({
+      to: user.email,
+      subject: `Your Enviro client portal access for ${where}`,
+      text: `Hello ${card.name},\n\n${intro}\n\n${action}: ${target}\n\n${after}\n\nKind regards,\nEnviro Facility Services`,
+      html: `<!doctype html><html><body style="margin:0;background:#F5F5F5;font-family:Arial,Helvetica,sans-serif;color:#191919">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F5F5F5;padding:24px 0"><tr><td align="center">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:8px;overflow:hidden">
+<tr><td style="background:#396032;padding:20px 28px;color:#ffffff;font-size:22px;font-weight:bold">ENVIRO <span style="font-weight:normal;font-size:14px">Facility Services</span></td></tr>
+<tr><td style="padding:28px;font-size:15px;line-height:1.5">
+<p style="margin:0 0 12px">Hello ${esc(card.name)},</p>
+<p style="margin:0 0 12px">${esc(intro)}</p>
+<p style="margin:20px 0"><a href="${esc(target)}" style="background:#396032;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:6px;display:inline-block;font-weight:bold">${action}</a></p>
+<p style="margin:0 0 12px;color:#555">${esc(after)}</p>
+<p style="margin:20px 0 0">Kind regards,<br>Enviro Facility Services</p>
+</td></tr></table></td></tr></table></body></html>`,
+    });
+    await this.prisma.emailLog.create({ data: { toEmail: user.email, subject: `Your Enviro client portal access for ${where}`, status: result.status, error: result.error, sentById: auth.userId } });
+    return { status: result.status, error: result.error, email: user.email };
+  }
+
+  /** Takes away a contact's portal access to this contract. Signs them out if they have no other contract. */
+  private async removeAccess(auth: AuthContext, groupId: string, userId: string, contactId: string, ip: string | null) {
+    await this.prisma.contractGroupMember.deleteMany({ where: { groupId, userId } });
+    const others = await this.prisma.contractGroupMember.count({ where: { userId } });
+    if (!others) await this.tokens.revokeAllForUser(userId);
+    await this.audit.record({ actorId: auth.userId, action: 'portal.access_removed', entityType: 'ClientContact', entityId: contactId, metadata: { groupId, userId }, ip });
   }
 
   /** People to suggest emailing: the contract's client contacts, then the sites' contact emails. */
@@ -305,7 +465,9 @@ export class PortalService {
       this.prisma.site.findMany({ where: { id: { in: siteIds }, contactEmail: { not: null } }, select: { name: true, contactName: true, contactEmail: true } }),
     ]);
     const out = new Map<string, EmailSuggestion>();
-    for (const c of contacts) if (c.status !== 'SUSPENDED') out.set(c.email.toLowerCase(), { email: c.email.toLowerCase(), name: c.name, source: 'CLIENT_CONTACT' });
+    for (const c of contacts) {
+      if (c.email && c.status !== 'SUSPENDED') out.set(c.email.toLowerCase(), { email: c.email.toLowerCase(), name: c.position ? `${c.name} (${c.position})` : c.name, source: 'CLIENT_CONTACT' });
+    }
     for (const s of sites) {
       const email = s.contactEmail!.trim().toLowerCase();
       if (email && !out.has(email)) out.set(email, { email, name: s.contactName ? `${s.contactName} (${s.name})` : `${s.name} contact`, source: 'SITE_CONTACT' });

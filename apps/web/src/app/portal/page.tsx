@@ -4,13 +4,14 @@ import type { ClientPortalGroup, PortalItem } from '@enviro/shared';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Logo } from '@/components/Logo';
+import { ClientContacts } from '@/components/portal/ClientContacts';
 import { PortalChat } from '@/components/portal/PortalChat';
 import { PortalItems } from '@/components/portal/PortalItems';
 import { Alert, Spinner } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
-type Tab = 'shared' | 'messages';
+type Tab = 'shared' | 'messages' | 'contacts';
 
 /** The client portal: what Enviro has shared with this school or centre, and a conversation with Enviro. */
 export default function ClientPortal() {
@@ -110,6 +111,7 @@ export default function ClientPortal() {
                 [
                   ['shared', 'Reports and documents'],
                   ['messages', 'Messages'],
+                  ['contacts', 'Contacts'],
                 ] as [Tab, string][]
               ).map(([t, label]) => (
                 <button
@@ -128,6 +130,7 @@ export default function ClientPortal() {
 
             {tab === 'shared' && (items ? <PortalItems items={items} asClient /> : <Spinner />)}
             {tab === 'messages' && <PortalChat key={group.id} groupId={group.id} asClient />}
+            {tab === 'contacts' && <ClientContacts key={group.id} groupId={group.id} asClient />}
           </>
         )}
       </main>

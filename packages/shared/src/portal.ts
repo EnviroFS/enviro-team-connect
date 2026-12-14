@@ -135,11 +135,62 @@ export interface ClientPortalGroup {
   unread: number;
 }
 
+/** What a school contact does there. Picked from a drop-down. */
+export const CONTACT_POSITIONS = ['Principal', 'Business manager', 'Maintenance', 'Front office', 'Centre director', 'Other'] as const;
+export type ContactPosition = (typeof CONTACT_POSITIONS)[number];
+export const MAX_CLIENT_CONTACTS = 10;
+
+/** Adding or changing one of a school's contacts. Ticking portalAccess invites them to the client portal. */
+export const clientContactSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Enter their name').max(100),
+    position: z.enum(CONTACT_POSITIONS, { errorMap: () => ({ message: 'Choose their position' }) }),
+    phone: z
+      .string()
+      .trim()
+      .min(8, 'Enter the best phone number to reach them')
+      .max(30)
+      .regex(/^[0-9 +()-]+$/, 'Phone numbers can only have numbers, spaces, brackets, + and -'),
+    email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .max(254)
+      .email('That email address isn’t valid')
+      .nullable()
+      .optional()
+      .or(z.literal('').transform(() => null)),
+    /** Ticked: they can sign in to the client portal. Unticked: they can't. */
+    portalAccess: z.boolean().default(false),
+  })
+  .refine((c) => !c.portalAccess || !!c.email, { message: 'Add their email so they can sign in to the portal', path: ['email'] });
+export type ClientContactInput = z.infer<typeof clientContactSchema>;
+
+export type PortalAccessStatus = 'NONE' | 'INVITED' | 'ACTIVE' | 'SUSPENDED';
+export const PORTAL_ACCESS_LABELS: Record<PortalAccessStatus, string> = {
+  NONE: 'No portal access',
+  INVITED: 'Portal access: invited, not signed up yet',
+  ACTIVE: 'Portal access',
+  SUSPENDED: 'Portal access: account suspended',
+};
+
+/** One of a school's contacts, with whether they can use the client portal. */
 export interface PortalContact {
   id: string;
   name: string;
-  email: string;
-  status: 'INVITED' | 'ACTIVE' | 'SUSPENDED';
+  position: string | null;
+  phone: string | null;
+  email: string | null;
+  portalAccess: boolean;
+  status: PortalAccessStatus;
+  /** This is the signed-in person's own contact card. */
+  isYou: boolean;
+}
+
+/** After saving a contact: the contact and, if they were just given portal access, how the invite went. */
+export interface ContactSaveResult {
+  contact: PortalContact;
+  invite: { status: EmailStatus; error: string | null; email: string } | null;
 }
 
 /** One contract in the managers' list. */
