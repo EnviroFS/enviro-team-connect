@@ -173,7 +173,7 @@ export function buildReportPdf({ submission: s, site, photos, attachmentMime }: 
     doc.page.margins.bottom = 0;
     const y = doc.page.height - 34;
     doc.font('Helvetica').fontSize(8).fillColor(GREY);
-    doc.text('Enviro Facility Services · Prepared with Enviro Team Connect', left, y, { width: width / 2, lineBreak: false });
+    doc.text('Enviro Facility Services · Prepared with Clean IQ', left, y, { width: width / 2, lineBreak: false });
     doc.text(`Page ${i + 1} of ${range.count}`, left + width / 2, y, { width: width / 2, align: 'right', lineBreak: false });
   }
   doc.end();

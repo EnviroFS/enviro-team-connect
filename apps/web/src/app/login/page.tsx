@@ -53,7 +53,7 @@ export default function LoginPage() {
 
   if (mfaToken) {
     return (
-      <AuthCard title="Enter your code" subtitle="Open your authenticator app and type the 6-digit code for Enviro Team Connect.">
+      <AuthCard title="Enter your code" subtitle="Open your authenticator app and type the 6-digit code for Clean IQ.">
         <form onSubmit={submitCode} className="space-y-4">
           {error && <Alert>{error}</Alert>}
           <div>

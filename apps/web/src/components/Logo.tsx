@@ -1,4 +1,4 @@
-/** Placeholder wordmark in Enviro colours. Swap for the official logo file when supplied. */
+/** Placeholder Clean IQ wordmark in Enviro colours. Swap for the official logo file when supplied. */
 export function Logo({ inverse = false, size = 'md' }: { inverse?: boolean; size?: 'md' | 'lg' }) {
   const box = size === 'lg' ? 'h-11 w-11' : 'h-9 w-9';
   return (
@@ -17,7 +17,7 @@ export function Logo({ inverse = false, size = 'md' }: { inverse?: boolean; size
       </svg>
       <div className="leading-tight">
         <div className={`font-bold tracking-tight ${size === 'lg' ? 'text-xl' : 'text-base'} ${inverse ? 'text-white' : 'text-ink'}`}>
-          Enviro <span className={inverse ? 'text-brand-200' : 'text-brand-600'}>Team Connect</span>
+          Clean <span className={inverse ? 'text-brand-200' : 'text-brand-600'}>IQ</span>
         </div>
         <div className={`text-xs ${inverse ? 'text-brand-100/80' : 'text-neutral-500'}`}>Enviro Facility Services</div>
       </div>

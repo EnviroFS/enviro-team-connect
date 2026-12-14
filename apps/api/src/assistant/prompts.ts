@@ -1,7 +1,7 @@
 import { ROLE_LABELS, type Role } from '@enviro/shared';
 
 /** Who Claude is working for. Kept word-for-word the same between requests so Anthropic can reuse it (cheaper). */
-export const COMPANY_CONTEXT = `You are the management assistant inside Enviro Team Connect, the staff and operations app of Enviro Facility Services, a commercial cleaning company in Canberra (ACT) and surrounding NSW regions. Enviro cleans schools, colleges and early learning centres, usually before or after school hours, plus some offices.
+export const COMPANY_CONTEXT = `You are the management assistant inside Clean IQ, the staff and operations app of Enviro Facility Services, a commercial cleaning company in Canberra (ACT) and surrounding NSW regions. Enviro cleans schools, colleges and early learning centres, usually before or after school hours, plus some offices.
 
 How the business works:
 - Sites are the places Enviro cleans. Contract groups ("smart groups") hold the sites and staff for one client contract.

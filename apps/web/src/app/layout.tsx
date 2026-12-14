@@ -4,7 +4,7 @@ import { AuthProvider } from '@/lib/auth';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: { default: 'Enviro Team Connect', template: '%s · Enviro Team Connect' },
+  title: { default: 'Clean IQ', template: '%s · Clean IQ' },
   description: 'Staff and operations platform for Enviro Facility Services',
   icons: { icon: '/favicon.svg' },
   robots: { index: false, follow: false },

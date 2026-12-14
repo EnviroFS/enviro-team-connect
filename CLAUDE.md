@@ -1,6 +1,6 @@
-# Enviro Team Connect
+# Clean IQ (Enviro Team Connect)
 
-Staff and operations platform for Enviro Facility Services (commercial cleaning for schools and
+Clean IQ is the staff and operations platform for Enviro Facility Services (commercial cleaning for schools and
 early learning centres, Canberra). The owner is not a developer: explain changes in plain English.
 
 - pnpm monorepo: `apps/api` (NestJS 11 + Prisma 6 + PostgreSQL), `apps/web` (Next.js 15 + Tailwind 4),

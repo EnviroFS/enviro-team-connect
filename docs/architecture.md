@@ -1,7 +1,7 @@
 # Architecture
 
 The full plain-English plan and roadmap lives in the project's Claude Doc
-("Enviro Team Connect: architecture and roadmap"). This file is the developer summary.
+("Enviro Team Connect: architecture and roadmap", written before the app was renamed Clean IQ). This file is the developer summary.
 
 ## Layout
 

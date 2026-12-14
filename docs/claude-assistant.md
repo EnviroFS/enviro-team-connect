@@ -5,7 +5,7 @@
 1. Create an account for Enviro at **platform.claude.com** (Anthropic's developer site, separate from a
    claude.ai subscription), add a payment card, and set a monthly spend limit there as a backstop.
 2. Create an API key (Settings › API keys). It starts with `sk-ant-`.
-3. In Enviro Team Connect, sign in as the Owner and open **Settings › Claude assistant**. Paste the key and save.
+3. In Clean IQ, sign in as the Owner and open **Settings › Claude assistant**. Paste the key and save.
    (Whoever hosts the app can instead set `ANTHROPIC_API_KEY` on the server; that wins over the app setting.)
 4. Choose the model and the monthly limit. The daily brief appears on managers' dashboards from the next morning,
    or straight away when they open it.
