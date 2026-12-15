@@ -1,3 +1,4 @@
+import { MFA_REQUIRED_ROLES, type Role } from '@enviro/shared';
 import { z } from 'zod';
 
 const envSchema = z.object({
@@ -49,6 +50,21 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((v) => v === 'true'),
+  /**
+   * Where uploaded photos, PDFs and videos are kept: "disk" (a folder, UPLOAD_DIR) or "database" (inside PostgreSQL,
+   * for hosting that has no lasting disk, such as the free test version).
+   */
+  FILE_STORAGE: z.enum(['disk', 'database']).default('disk'),
+  /**
+   * Test version only. Fills an empty database with made-up sample data, lists the sample logins on the sign-in page,
+   * skips two-factor login and lets the Owner reset the sample data. Never turn this on for the real system.
+   */
+  DEMO_MODE: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
+  /** Test version only: the password for every sample login. */
+  DEMO_PASSWORD: z.string().optional().default(''),
 });
 
 export type AppConfig = z.infer<typeof envSchema> & { encryptionKey: Buffer };
@@ -73,6 +89,9 @@ export function loadConfig(): AppConfig {
       throw new Error('JWT_ACCESS_SECRET and JWT_MFA_SECRET must be different');
     }
   }
+  if (parsed.data.DEMO_MODE && parsed.data.XERO_CLIENT_ID && parsed.data.NODE_ENV !== 'test') {
+    throw new Error('DEMO_MODE is for the test version only and can’t be used with a real Xero connection');
+  }
   cached = { ...parsed.data, encryptionKey };
   return cached;
 }
@@ -80,6 +99,11 @@ export function loadConfig(): AppConfig {
 /** For tests only. */
 export function resetConfigCache(): void {
   cached = undefined;
+}
+
+/** Owners, Admins and Supervisors must use two-factor login, except in the test version. */
+export function mfaRequiredFor(role: Role): boolean {
+  return !loadConfig().DEMO_MODE && MFA_REQUIRED_ROLES.includes(role);
 }
 
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;

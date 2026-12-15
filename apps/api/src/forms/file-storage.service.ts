@@ -1,11 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { createReadStream, createWriteStream, type ReadStream } from 'node:fs';
+import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
-import type { Readable } from 'node:stream';
+import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { loadConfig } from '../config';
+import { PrismaService } from '../prisma/prisma.service';
 
 const SIGNATURES: { mime: string; ext: string; test: (b: Buffer) => boolean }[] = [
   { mime: 'image/jpeg', ext: 'jpg', test: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
@@ -19,12 +20,27 @@ export function sniffImage(buf: Buffer): { mime: string; ext: string } | null {
 }
 
 /**
- * Keeps photos, signatures and training videos. For now they're files in a folder on the server (UPLOAD_DIR);
- * when hosting is set up this is the one place to change to use Amazon S3 in Sydney.
+ * Keeps photos, signatures and training videos. Normally they're files in a folder on the server (UPLOAD_DIR);
+ * with FILE_STORAGE=database they're kept inside PostgreSQL instead (for hosting with no lasting disk, like the
+ * free test version). This is the one place to change to use Amazon S3 in Sydney.
  */
 @Injectable()
 export class FileStorageService {
   private readonly root = resolve(loadConfig().UPLOAD_DIR);
+  private readonly inDatabase = loadConfig().FILE_STORAGE === 'database';
+
+  constructor(@Optional() private readonly prisma?: PrismaService) {}
+
+  private db(): PrismaService {
+    if (!this.prisma) throw new Error('Database file storage needs the database');
+    return this.prisma;
+  }
+
+  private async dbRead(key: string): Promise<Buffer> {
+    const f = await this.db().storedFile.findUnique({ where: { key } });
+    if (!f) throw Object.assign(new Error(`File not found: ${key}`), { code: 'ENOENT' });
+    return Buffer.from(f.data);
+  }
 
   private pathFor(key: string): string {
     const full = resolve(this.root, key);
@@ -35,6 +51,10 @@ export class FileStorageService {
   async put(folder: string, ext: string, data: Buffer): Promise<string> {
     const key = join(folder, `${randomUUID()}.${ext}`).split(sep).join('/');
     const full = this.pathFor(key);
+    if (this.inDatabase) {
+      await this.db().storedFile.create({ data: { key, data: new Uint8Array(data), sizeBytes: data.length } });
+      return key;
+    }
     await mkdir(dirname(full), { recursive: true });
     await writeFile(full, data, { flag: 'wx' });
     return key;
@@ -46,6 +66,7 @@ export class FileStorageService {
    * Stops and throws `TooLargeError` past `maxBytes`.
    */
   async putStream(folder: string, source: Readable, maxBytes: number, check: (head: Buffer) => string | null): Promise<{ key: string; size: number; ext: string }> {
+    if (this.inDatabase) return this.putStreamToDatabase(folder, source, maxBytes, check);
     const tmpKey = join(folder, `${randomUUID()}.part`).split(sep).join('/');
     const tmp = this.pathFor(tmpKey);
     await mkdir(dirname(tmp), { recursive: true });
@@ -79,20 +100,60 @@ export class FileStorageService {
     }
   }
 
+  /** The database version of putStream: collects the upload in memory (within maxBytes), then saves it. */
+  private async putStreamToDatabase(folder: string, source: Readable, maxBytes: number, check: (head: Buffer) => string | null) {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of source as AsyncIterable<Buffer>) {
+      size += chunk.length;
+      if (size > maxBytes) {
+        source.destroy();
+        throw new TooLargeError();
+      }
+      chunks.push(chunk);
+    }
+    const data = Buffer.concat(chunks);
+    const ext = data.length ? check(data.subarray(0, 64)) : null;
+    if (!ext) throw new UnsupportedFileError();
+    const key = await this.put(folder, ext, data);
+    return { key, size, ext };
+  }
+
   async size(key: string): Promise<number> {
+    if (this.inDatabase) {
+      const f = await this.db().storedFile.findUnique({ where: { key }, select: { sizeBytes: true } });
+      if (!f) throw Object.assign(new Error(`File not found: ${key}`), { code: 'ENOENT' });
+      return f.sizeBytes;
+    }
     return (await stat(this.pathFor(key))).size;
   }
 
-  /** Reads part of a file (for video playback, which asks for pieces as it plays). */
-  stream(key: string, start?: number, end?: number): ReadStream {
+  /** Reads part of a file (for video playback, which asks for pieces as it plays). `end` is included. */
+  stream(key: string, start?: number, end?: number): Readable {
+    if (this.inDatabase) {
+      const out = new Readable({ read() {} });
+      this.dbRead(key).then(
+        (data) => {
+          out.push(data.subarray(start ?? 0, end === undefined ? undefined : end + 1));
+          out.push(null);
+        },
+        (e: Error) => out.destroy(e),
+      );
+      return out;
+    }
     return createReadStream(this.pathFor(key), { start, end });
   }
 
   get(key: string): Promise<Buffer> {
+    if (this.inDatabase) return this.dbRead(key);
     return readFile(this.pathFor(key));
   }
 
   async remove(key: string): Promise<void> {
+    if (this.inDatabase) {
+      await this.db().storedFile.deleteMany({ where: { key } });
+      return;
+    }
     await rm(this.pathFor(key), { force: true });
   }
 }

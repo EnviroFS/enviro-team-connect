@@ -8,11 +8,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { User } from '@prisma/client';
-import { MFA_REQUIRED_ROLES, type LoginResult, type SessionInfo } from '@enviro/shared';
+import { type LoginResult, type SessionInfo } from '@enviro/shared';
 import { AuditService } from '../audit/audit.service';
 import { decryptSecret, encryptSecret, randomToken, sha256 } from '../common/crypto';
 import type { AuthContext } from '../common/decorators';
-import { LOCKOUT_MINUTES, loadConfig, MAX_FAILED_LOGINS, RESET_TTL_HOURS } from '../config';
+import { LOCKOUT_MINUTES, loadConfig, MAX_FAILED_LOGINS, mfaRequiredFor, RESET_TTL_HOURS } from '../config';
 import { PrismaService } from '../prisma/prisma.service';
 import { toPublicUser } from '../users/user.mapper';
 import { buildMfaSetup, checkMfaCode, generateMfaSecret } from './mfa';
@@ -41,7 +41,7 @@ export class AuthService {
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
       user: toPublicUser(user),
-      mfaSetupRequired: MFA_REQUIRED_ROLES.includes(user.role) && !mfaVerified,
+      mfaSetupRequired: mfaRequiredFor(user.role) && !mfaVerified,
     };
   }
 
@@ -148,7 +148,7 @@ export class AuthService {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: auth.userId } });
     return {
       user: toPublicUser(user),
-      mfaSetupRequired: MFA_REQUIRED_ROLES.includes(user.role) && !auth.mfaVerified,
+      mfaSetupRequired: mfaRequiredFor(user.role) && !auth.mfaVerified,
     };
   }
 
@@ -188,7 +188,7 @@ export class AuthService {
   }
 
   async disableOwnMfa(auth: AuthContext, code: string, meta: RequestMeta): Promise<void> {
-    if (MFA_REQUIRED_ROLES.includes(auth.role)) {
+    if (mfaRequiredFor(auth.role)) {
       throw new ForbiddenException('Your role must keep two-factor login turned on');
     }
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: auth.userId } });
