@@ -1,6 +1,6 @@
 'use client';
 
-import { dateKey, FORM_KIND_LABELS, type Paginated, type Site, type SubmissionSummary } from '@enviro/shared';
+import { dateKey, FORM_KIND_LABELS, siteTypeLabel, type Paginated, type Site, type SubmissionSummary } from '@enviro/shared';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -27,7 +27,7 @@ export default function SitePage() {
     <>
       <PageHeader
         title={site.name}
-        description={`${site.addressLine}, ${site.suburb} ${site.state} ${site.postcode}`}
+        description={`${siteTypeLabel(site)} · ${site.addressLine}, ${site.suburb} ${site.state} ${site.postcode}`}
         actions={
           <Link href="/sites" className="btn-secondary">
             ← All sites

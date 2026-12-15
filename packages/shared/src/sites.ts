@@ -1,7 +1,26 @@
 import { z } from 'zod';
 import { customFieldValuesSchema, type CustomFieldValues } from './people';
 
-export const SITE_TYPES = ['PRIMARY_SCHOOL', 'HIGH_SCHOOL', 'COLLEGE', 'COMBINED_SCHOOL', 'EARLY_LEARNING', 'OFFICE', 'OTHER'] as const;
+/** Listed in the order they appear in the "Type of site" dropdown. CUSTOM is always last. */
+export const SITE_TYPES = [
+  'PRIMARY_SCHOOL',
+  'HIGH_SCHOOL',
+  'COLLEGE',
+  'COMBINED_SCHOOL',
+  'EARLY_LEARNING',
+  'OFFICE',
+  'HOUSE',
+  'WAREHOUSE',
+  'SHOPPING_CENTRE',
+  'HOTEL',
+  'MEDICAL',
+  'GYM',
+  'RETAIL',
+  'INDUSTRIAL',
+  'COMMUNITY',
+  'OTHER',
+  'CUSTOM',
+] as const;
 export type SiteType = (typeof SITE_TYPES)[number];
 export const SITE_TYPE_LABELS: Record<SiteType, string> = {
   PRIMARY_SCHOOL: 'Primary school',
@@ -10,8 +29,27 @@ export const SITE_TYPE_LABELS: Record<SiteType, string> = {
   COMBINED_SCHOOL: 'Combined school (P–10 / P–12)',
   EARLY_LEARNING: 'Early learning centre',
   OFFICE: 'Office',
+  HOUSE: 'House / residential',
+  WAREHOUSE: 'Warehouse',
+  SHOPPING_CENTRE: 'Shopping centre',
+  HOTEL: 'Hotel / accommodation',
+  MEDICAL: 'Medical centre / clinic',
+  GYM: 'Gym / fitness centre',
+  RETAIL: 'Retail shop',
+  INDUSTRIAL: 'Factory / industrial',
+  COMMUNITY: 'Community hall / church',
   OTHER: 'Other',
+  CUSTOM: 'Custom…',
 };
+/** The built-in types (everything except CUSTOM). */
+export const STANDARD_SITE_TYPES = SITE_TYPES.filter((t): t is Exclude<SiteType, 'CUSTOM'> => t !== 'CUSTOM');
+export const CUSTOM_SITE_TYPE_MAX = 60;
+
+/** What to show for a site's type: the owner's own words for a custom type, otherwise the standard label. */
+export function siteTypeLabel(s: { type: SiteType; customType?: string | null }): string {
+  if (s.type === 'CUSTOM') return s.customType?.trim() || 'Custom';
+  return SITE_TYPE_LABELS[s.type];
+}
 
 export const ACTIVE_STATUSES = ['ACTIVE', 'INACTIVE'] as const;
 export type ActiveStatus = (typeof ACTIVE_STATUSES)[number];
@@ -37,6 +75,8 @@ export const siteInputSchema = z
       .optional()
       .or(z.literal('').transform(() => null)),
     type: z.enum(SITE_TYPES).default('OTHER'),
+    /** The owner's own type, e.g. "Church hall". Required when type is CUSTOM, ignored otherwise. */
+    customType: z.string().trim().max(CUSTOM_SITE_TYPE_MAX, `Keep the type under ${CUSTOM_SITE_TYPE_MAX} characters`).nullable().optional(),
     status: z.enum(ACTIVE_STATUSES).default('ACTIVE'),
     addressLine: z.string().trim().min(1, 'Street address is required').max(200),
     suburb: z.string().trim().min(1, 'Suburb is required').max(80),
@@ -52,9 +92,13 @@ export const siteInputSchema = z
     notes: optText(2000),
     customFields: customFieldValuesSchema.optional(),
   })
-  .refine((v) => (v.latitude == null) === (v.longitude == null), {
-    message: 'Set both latitude and longitude, or neither',
-    path: ['latitude'],
+  .superRefine((v, ctx) => {
+    if ((v.latitude == null) !== (v.longitude == null)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Set both latitude and longitude, or neither', path: ['latitude'] });
+    }
+    if (v.type === 'CUSTOM' && !v.customType) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Type in your own type of site', path: ['customType'] });
+    }
   });
 export type SiteInput = z.infer<typeof siteInputSchema>;
 
@@ -71,6 +115,8 @@ export interface Site {
   name: string;
   code: string | null;
   type: SiteType;
+  /** Only set when type is CUSTOM. */
+  customType: string | null;
   status: ActiveStatus;
   addressLine: string;
   suburb: string;
@@ -88,6 +134,12 @@ export interface Site {
   groups: { id: string; name: string; colour: string }[];
   createdAt: string;
   updatedAt: string;
+}
+
+/** A custom type the owner has used before, with how many sites use it. */
+export interface CustomSiteType {
+  name: string;
+  count: number;
 }
 
 export interface SiteImportResult {
@@ -119,11 +171,14 @@ export const SITE_IMPORT_COLUMNS = [
   'group',
 ] as const;
 
-/** Reads a site type from friendly text such as "Primary school", "ELC" or "early learning". */
-export function parseSiteType(text: string | undefined): SiteType | null {
+/**
+ * Reads a site type from friendly text such as "Primary school", "ELC", "shopping centre" or "warehouse".
+ * Returns null when the text isn't a standard type (the caller can save it as a custom type).
+ */
+export function parseSiteType(text: string | undefined): Exclude<SiteType, 'CUSTOM'> | null {
   const t = (text ?? '').trim().toLowerCase();
   if (!t) return 'OTHER';
-  const direct = SITE_TYPES.find((k) => k.toLowerCase() === t.replace(/[\s-]+/g, '_'));
+  const direct = STANDARD_SITE_TYPES.find((k) => k.toLowerCase() === t.replace(/[\s-]+/g, '_') || SITE_TYPE_LABELS[k].toLowerCase() === t);
   if (direct) return direct;
   if (/early|elc|child ?care|preschool|kinder|daycare/.test(t)) return 'EARLY_LEARNING';
   if (/primary|\bps\b/.test(t)) return 'PRIMARY_SCHOOL';
@@ -131,7 +186,16 @@ export function parseSiteType(text: string | undefined): SiteType | null {
   if (/college/.test(t)) return 'COLLEGE';
   if (/combined|p-?10|p-?12|k-?12/.test(t)) return 'COMBINED_SCHOOL';
   if (/office/.test(t)) return 'OFFICE';
-  if (/other/.test(t)) return 'OTHER';
+  if (/^(house|home|residential|residence|unit|apartment)s?$/.test(t)) return 'HOUSE';
+  if (/warehouse|distribution cent/.test(t)) return 'WAREHOUSE';
+  if (/shopping|mall|plaza/.test(t)) return 'SHOPPING_CENTRE';
+  if (/hotel|motel|accommodation|resort/.test(t)) return 'HOTEL';
+  if (/medical|clinic|surgery|dental|hospital|health/.test(t)) return 'MEDICAL';
+  if (/gym|fitness|leisure cent/.test(t)) return 'GYM';
+  if (/retail|shop|store/.test(t)) return 'RETAIL';
+  if (/factory|industrial/.test(t)) return 'INDUSTRIAL';
+  if (/community|church|hall/.test(t)) return 'COMMUNITY';
+  if (/^other$/.test(t)) return 'OTHER';
   return null;
 }
 

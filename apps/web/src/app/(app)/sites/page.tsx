@@ -1,6 +1,6 @@
 'use client';
 
-import { SITE_TYPE_LABELS, SITE_TYPES, type ContractGroupSummary, type Paginated, type Site, type SiteType } from '@enviro/shared';
+import { SITE_TYPE_LABELS, siteTypeLabel, STANDARD_SITE_TYPES, type ContractGroupSummary, type Paginated, type Site } from '@enviro/shared';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Badge, PageHeader, Spinner } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { SAVED_PREFIX, useCustomSiteTypes } from '@/lib/siteTypes';
 
 const SiteMap = dynamic(() => import('@/components/SiteMap').then((m) => m.SiteMap), { ssr: false });
 
@@ -16,7 +17,9 @@ export default function SitesPage() {
   const router = useRouter();
   const canEdit = user?.role === 'OWNER' || user?.role === 'ADMIN';
   const [search, setSearch] = useState('');
-  const [type, setType] = useState<SiteType | ''>('');
+  // A standard type such as "WAREHOUSE", or "saved:Church hall" for one of the owner's own types.
+  const [type, setType] = useState('');
+  const savedTypes = useCustomSiteTypes();
   const [groupId, setGroupId] = useState('');
   const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE' | ''>('ACTIVE');
   const [view, setView] = useState<'list' | 'map'>('list');
@@ -31,7 +34,8 @@ export default function SitesPage() {
   useEffect(() => {
     const p = new URLSearchParams({ pageSize: '500' });
     if (search) p.set('search', search);
-    if (type) p.set('type', type);
+    if (type.startsWith(SAVED_PREFIX)) p.set('customType', type.slice(SAVED_PREFIX.length));
+    else if (type) p.set('type', type);
     if (groupId) p.set('groupId', groupId);
     if (status) p.set('status', status);
     const t = setTimeout(() => {
@@ -67,13 +71,24 @@ export default function SitesPage() {
       />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <input className="input max-w-xs" placeholder="Search name, suburb or code" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <select className="input max-w-[13rem]" value={type} onChange={(e) => setType(e.target.value as SiteType | '')}>
+        <select className="input max-w-[13rem]" value={type} onChange={(e) => setType(e.target.value)} aria-label="Type of site">
           <option value="">All types</option>
-          {SITE_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {SITE_TYPE_LABELS[t]}
-            </option>
-          ))}
+          <optgroup label="Common types">
+            {STANDARD_SITE_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {SITE_TYPE_LABELS[t]}
+              </option>
+            ))}
+          </optgroup>
+          {savedTypes.length > 0 && (
+            <optgroup label="Your own types">
+              {savedTypes.map((t) => (
+                <option key={t.name} value={`${SAVED_PREFIX}${t.name}`}>
+                  {t.name} ({t.count})
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
         <select className="input max-w-[13rem]" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
           <option value="">All contract groups</option>
@@ -137,7 +152,7 @@ export default function SitesPage() {
                       {s.addressLine}, {s.suburb} {s.state} {s.postcode}
                     </div>
                   </td>
-                  <td className="px-4 py-3">{SITE_TYPE_LABELS[s.type]}</td>
+                  <td className="px-4 py-3">{siteTypeLabel(s)}</td>
                   <td className="hidden px-4 py-3 md:table-cell">
                     <div className="flex flex-wrap gap-1">
                       {s.groups.map((g) => (

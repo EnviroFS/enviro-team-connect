@@ -47,7 +47,18 @@ enum SiteType {
   COMBINED_SCHOOL
   EARLY_LEARNING
   OFFICE
+  HOUSE
+  WAREHOUSE
+  SHOPPING_CENTRE
+  HOTEL
+  MEDICAL
+  GYM
+  RETAIL
+  INDUSTRIAL
+  COMMUNITY
   OTHER
+  /// The owner typed their own type; the words are in Site.customType.
+  CUSTOM
 }
 
 enum ActiveStatus {
@@ -209,6 +220,8 @@ model Site {
   /// Short internal code, e.g. "BEL-PS".
   code            String?      @unique
   type            SiteType     @default(OTHER)
+  /// Only for type CUSTOM, e.g. "Church hall". Earlier custom types are offered again in the dropdown.
+  customType      String?
   status          ActiveStatus @default(ACTIVE)
   addressLine     String
   suburb          String
@@ -238,6 +251,7 @@ model Site {
 
   @@index([status])
   @@index([name])
+  @@index([type])
 }
 
 /// A "smart group": usually one per contract. Holds its sites, its staff and the client's contacts.

@@ -50,6 +50,51 @@ describe('Sites, contract groups and custom fields', () => {
     await http().post('/api/sites').set(as(owner)).send({ ...school, latitude: -35.2, longitude: null }).expect(400);
   });
 
+  it('saves a type of site, including the owner\'s own custom types, and filters by it', async () => {
+    const wh = await http().post('/api/sites').set(as(owner)).send({ ...school, code: null, name: 'Fyshwick Warehouse', type: 'WAREHOUSE' }).expect(201);
+    expect(wh.body).toMatchObject({ type: 'WAREHOUSE', customType: null });
+
+    // Custom needs words.
+    await http().post('/api/sites').set(as(owner)).send({ ...school, code: null, name: 'St Paul\'s', type: 'CUSTOM' }).expect(400);
+    const church = await http().post('/api/sites').set(as(owner)).send({ ...school, code: null, name: 'St Paul\'s', type: 'CUSTOM', customType: '  Church   hall ' }).expect(201);
+    expect(church.body).toMatchObject({ type: 'CUSTOM', customType: 'Church hall' });
+
+    // Typing the same type again with different capitals reuses the first spelling.
+    const again = await http().post('/api/sites').set(as(owner)).send({ ...school, code: null, name: 'Uniting Church', type: 'CUSTOM', customType: 'church HALL' }).expect(201);
+    expect(again.body.customType).toBe('Church hall');
+    // Typing a standard type as "custom" picks the standard one.
+    const hotel = await http().post('/api/sites').set(as(owner)).send({ ...school, code: null, name: 'Rex Hotel', type: 'CUSTOM', customType: 'warehouse' }).expect(201);
+    expect(hotel.body).toMatchObject({ type: 'WAREHOUSE', customType: null });
+    // A standard type never keeps custom words.
+    const office = await http().post('/api/sites').set(as(owner)).send({ ...school, code: null, name: 'Head office', type: 'OFFICE', customType: 'ignored' }).expect(201);
+    expect(office.body.customType).toBeNull();
+
+    // Custom types are offered again, most used first.
+    const types = await http().get('/api/sites/custom-types').set(as(owner)).expect(200);
+    expect(types.body).toEqual([{ name: 'Church hall', count: 2 }]);
+
+    // Filter by a standard type or by a custom one.
+    const warehouses = await http().get('/api/sites?type=WAREHOUSE').set(as(owner)).expect(200);
+    expect(warehouses.body.items.map((x: { name: string }) => x.name).sort()).toEqual(['Fyshwick Warehouse', 'Rex Hotel']);
+    const halls = await http().get('/api/sites?customType=church%20hall').set(as(owner)).expect(200);
+    expect(halls.body.items.map((x: { name: string }) => x.name).sort()).toEqual(["St Paul's", 'Uniting Church']);
+
+    // Changing a custom site to a standard type clears the custom words.
+    const changed = await http().patch(`/api/sites/${church.body.id}`).set(as(owner)).send({ type: 'COMMUNITY' }).expect(200);
+    expect(changed.body).toMatchObject({ type: 'COMMUNITY', customType: null });
+    await http().patch(`/api/sites/${office.body.id}`).set(as(owner)).send({ type: 'CUSTOM' }).expect(400);
+  });
+
+  it('imports unfamiliar site types as custom types', async () => {
+    const rows = [
+      { Name: 'Canberra Centre', Type: 'Shopping centre', Address: '1 Bunda St', Suburb: 'City', Postcode: '2601' },
+      { Name: 'Kingston Marina', Type: 'Marina', Address: '2 Eyre St', Suburb: 'Kingston', Postcode: '2604' },
+    ];
+    await http().post('/api/sites/import').set(as(owner)).send({ rows, dryRun: false }).expect(201);
+    expect(await prisma.site.findFirstOrThrow({ where: { name: 'Canberra Centre' } })).toMatchObject({ type: 'SHOPPING_CENTRE', customType: null });
+    expect(await prisma.site.findFirstOrThrow({ where: { name: 'Kingston Marina' } })).toMatchObject({ type: 'CUSTOM', customType: 'Marina' });
+  });
+
   it('imports sites from a spreadsheet: preview first, then save', async () => {
     const rows = [
       { Name: 'Gungahlin ELC', Type: 'ELC', Address: '2 Hibberson St', Suburb: 'Gungahlin', Postcode: '2912', Group: 'North ELCs' },

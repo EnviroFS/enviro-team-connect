@@ -116,7 +116,7 @@ export class GroupsService {
       siteCount: g.sites.length,
       memberCount: members.length,
       rules: parseRules(g.rules),
-      sites: g.sites.map(({ site }) => ({ id: site.id, name: site.name, suburb: site.suburb, type: site.type, status: site.status })),
+      sites: g.sites.map(({ site }) => ({ id: site.id, name: site.name, suburb: site.suburb, type: site.type, customType: site.type === 'CUSTOM' ? site.customType : null, status: site.status })),
       members,
     };
   }

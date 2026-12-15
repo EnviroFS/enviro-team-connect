@@ -1,10 +1,14 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type Site as SiteRow } from '@prisma/client';
 import {
+  CUSTOM_SITE_TYPE_MAX,
   parseSiteType,
   siteInputSchema,
+  SITE_TYPE_LABELS,
+  STANDARD_SITE_TYPES,
   type ActiveStatus,
   type CustomFieldValues,
+  type CustomSiteType,
   type Paginated,
   type Site,
   type SiteImportResult,
@@ -26,6 +30,7 @@ function toDto(s: SiteWithGroups): Site {
     name: s.name,
     code: s.code,
     type: s.type,
+    customType: s.type === 'CUSTOM' ? s.customType : null,
     status: s.status,
     addressLine: s.addressLine,
     suburb: s.suburb,
@@ -48,6 +53,11 @@ function toDto(s: SiteWithGroups): Site {
 
 const withGroups = { groups: { include: { group: { select: { id: true, name: true, colour: true } } } } } as const;
 
+/** Tidies spacing in a custom type, e.g. "  church   hall " becomes "church hall". */
+function tidyCustomType(v: string | null | undefined) {
+  return (v ?? '').replace(/\s+/g, ' ').trim().slice(0, CUSTOM_SITE_TYPE_MAX);
+}
+
 function normaliseKey(k: string) {
   return k.trim().toLowerCase().replace(/[\s-]+/g, '_');
 }
@@ -69,14 +79,15 @@ export class SitesService {
 
   async list(
     auth: AuthContext,
-    q: { page: number; pageSize: number; search?: string; status?: ActiveStatus; type?: SiteType; groupId?: string; unmapped?: boolean },
+    q: { page: number; pageSize: number; search?: string; status?: ActiveStatus; type?: SiteType; customType?: string; groupId?: string; unmapped?: boolean },
   ): Promise<Paginated<Site>> {
     const where: Prisma.SiteWhereInput = {
       AND: [
         await this.scope(auth),
         {
           status: q.status,
-          type: q.type,
+          type: q.customType ? 'CUSTOM' : q.type,
+          customType: q.customType ? { equals: tidyCustomType(q.customType), mode: 'insensitive' } : undefined,
           groups: q.groupId ? { some: { groupId: q.groupId } } : undefined,
           latitude: q.unmapped ? null : undefined,
           OR: q.search
@@ -103,6 +114,38 @@ export class SitesService {
     return toDto(row);
   }
 
+  /** Custom types already in use, most used first, so the dropdown can offer them again. */
+  async customTypes(auth: AuthContext): Promise<CustomSiteType[]> {
+    const rows = await this.prisma.site.groupBy({
+      by: ['customType'],
+      where: { AND: [await this.scope(auth), { type: 'CUSTOM', customType: { not: null } }] },
+      _count: { _all: true },
+    });
+    return rows
+      .filter((r) => r.customType)
+      .map((r) => ({ name: r.customType!, count: r._count._all }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  }
+
+  /**
+   * Works out the type to save. A custom type that matches a standard one ("warehouse") becomes the standard type,
+   * and one that matches an earlier custom type ("church hall" vs "Church Hall") reuses the earlier spelling,
+   * so the filter doesn't end up with near-duplicates.
+   */
+  private async resolveType(type: SiteType, customType: string | null | undefined): Promise<{ type: SiteType; customType: string | null }> {
+    if (type !== 'CUSTOM') return { type, customType: null };
+    const text = tidyCustomType(customType);
+    if (!text) throw new BadRequestException('Type in your own type of site');
+    const standard = STANDARD_SITE_TYPES.find((t) => SITE_TYPE_LABELS[t].toLowerCase() === text.toLowerCase() || t.toLowerCase() === text.toLowerCase().replace(/[\s-]+/g, '_'));
+    if (standard) return { type: standard, customType: null };
+    const earlier = await this.prisma.site.findFirst({
+      where: { type: 'CUSTOM', customType: { equals: text, mode: 'insensitive' } },
+      select: { customType: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    return { type: 'CUSTOM', customType: earlier?.customType ?? text };
+  }
+
   private uniqueError(e: unknown): never {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('Another site already uses that code');
     throw e;
@@ -110,8 +153,9 @@ export class SitesService {
 
   async create(auth: AuthContext, input: SiteInput, ip: string | null): Promise<Site> {
     const customFields = await this.fields.validate('SITE', input.customFields);
+    const typed = await this.resolveType(input.type, input.customType);
     try {
-      const row = await this.prisma.site.create({ data: { ...input, customFields }, include: withGroups });
+      const row = await this.prisma.site.create({ data: { ...input, ...typed, customFields }, include: withGroups });
       await this.audit.record({ actorId: auth.userId, action: 'site.created', entityType: 'Site', entityId: row.id, metadata: { name: row.name }, ip });
       return toDto(row);
     } catch (e) {
@@ -126,8 +170,12 @@ export class SitesService {
     const lng = input.longitude !== undefined ? input.longitude : existing.longitude;
     if ((lat == null) !== (lng == null)) throw new BadRequestException('Set both latitude and longitude, or neither');
     const customFields = input.customFields ? await this.fields.validate('SITE', input.customFields, existing.customFields) : undefined;
+    const typed =
+      input.type !== undefined || input.customType !== undefined
+        ? await this.resolveType(input.type ?? existing.type, input.customType !== undefined ? input.customType : existing.customType)
+        : {};
     try {
-      const row = await this.prisma.site.update({ where: { id }, data: { ...input, customFields }, include: withGroups });
+      const row = await this.prisma.site.update({ where: { id }, data: { ...input, ...typed, customFields }, include: withGroups });
       const changes = Object.fromEntries(Object.entries(input).filter(([k, v]) => v !== undefined && k !== 'customFields' && (existing as Record<string, unknown>)[k] !== v));
       await this.audit.record({ actorId: auth.userId, action: 'site.updated', entityType: 'Site', entityId: id, metadata: { changes }, ip });
       return toDto(row);
@@ -153,13 +201,16 @@ export class SitesService {
       const rowNo = i + 2; // spreadsheet row number, after the heading row
       const r = Object.fromEntries(Object.entries(raw).map(([k, v]) => [normaliseKey(k), (v ?? '').trim()]));
       if (Object.values(r).every((v) => !v)) return;
-      const type = parseSiteType(r.type);
-      if (!type) return result.errors.push({ row: rowNo, message: `Unknown site type "${r.type}"` });
+      // Anything that isn't a standard type ("Church hall") is kept as a custom type.
+      const standardType = parseSiteType(r.type);
+      const type = standardType ?? 'CUSTOM';
+      const customType = standardType ? null : tidyCustomType(r.type);
       const num = (v: string | undefined) => (v ? Number(v) : undefined);
       const parsed = siteInputSchema.safeParse({
         name: r.name,
         code: r.code || null,
         type,
+        customType,
         addressLine: r.address ?? r.address_line ?? r.street,
         suburb: r.suburb,
         state: (r.state || 'ACT').toUpperCase(),
@@ -203,7 +254,8 @@ export class SitesService {
         groupNames.set(name.toLowerCase(), g.id);
       }
       for (const p of planned) {
-        const { customFields: _cf, ...data } = p.data;
+        const { customFields: _cf, ...rest } = p.data;
+        const data = { ...rest, customType: rest.type === 'CUSTOM' ? rest.customType : null };
         const site = p.matchId ? await tx.site.update({ where: { id: p.matchId }, data }) : await tx.site.create({ data });
         if (p.matchId) result.updated++;
         else result.created++;
