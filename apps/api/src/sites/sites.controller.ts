@@ -12,6 +12,8 @@ const listQuery = z.object({
   search: z.string().trim().max(100).optional(),
   status: z.enum(ACTIVE_STATUSES).optional(),
   type: z.enum(SITE_TYPES).optional(),
+  /** One of the owner's own types, e.g. "Church hall". */
+  customType: z.string().trim().min(1).max(100).optional(),
   groupId: z.string().uuid().optional(),
   unmapped: z.enum(['true', 'false']).optional().transform((v) => v === 'true'),
 });
@@ -24,6 +26,13 @@ export class SitesController {
   @Roles('OWNER', 'ADMIN', 'SUPERVISOR', 'TEAM_LEADER')
   list(@CurrentAuth() auth: AuthContext, @Query(new ZodPipe(listQuery)) q: z.infer<typeof listQuery>) {
     return this.sites.list(auth, q);
+  }
+
+  /** The owner's own site types used so far, offered again in the "Type of site" dropdown. */
+  @Get('custom-types')
+  @Roles('OWNER', 'ADMIN', 'SUPERVISOR', 'TEAM_LEADER')
+  customTypes(@CurrentAuth() auth: AuthContext) {
+    return this.sites.customTypes(auth);
   }
 
   @Get(':id')

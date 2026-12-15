@@ -3,10 +3,11 @@
 import {
   AU_STATES,
   GEOFENCE_MAX_M,
+  CUSTOM_SITE_TYPE_MAX,
   GEOFENCE_MIN_M,
   SITE_TYPE_LABELS,
-  SITE_TYPES,
   siteInputSchema,
+  STANDARD_SITE_TYPES,
   type CustomFieldDefinition,
   type Site,
   type SiteInput,
@@ -14,6 +15,7 @@ import {
 import dynamic from 'next/dynamic';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, errorMessage } from '@/lib/api';
+import { SAVED_PREFIX, useCustomSiteTypes } from '@/lib/siteTypes';
 import { CustomFieldInputs } from './CustomFieldInputs';
 import { findAddress } from './SiteMap';
 import { Alert } from './ui';
@@ -26,7 +28,8 @@ function initial(site?: Site): FormState {
   return {
     name: site?.name ?? '',
     code: site?.code ?? '',
-    type: site?.type ?? 'PRIMARY_SCHOOL',
+    type: site?.type ?? 'OTHER',
+    customType: site?.customType ?? null,
     status: site?.status ?? 'ACTIVE',
     addressLine: site?.addressLine ?? '',
     suburb: site?.suburb ?? '',
@@ -51,6 +54,19 @@ export function SiteForm({ site, readOnly, onSaved }: { site?: Site; readOnly?: 
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [finding, setFinding] = useState(false);
+  const savedTypes = useCustomSiteTypes();
+  // What the "Type of site" dropdown shows: a standard type, one of the owner's saved types, or "CUSTOM" for a new one.
+  const [typeChoice, setTypeChoice] = useState<string>(() => (!site ? '' : site.type === 'CUSTOM' ? `${SAVED_PREFIX}${site.customType ?? ''}` : site.type));
+  const [newType, setNewType] = useState('');
+  // Make sure this site's own custom type is in the list even before the saved types load.
+  const savedNames = Array.from(new Set([...(site?.type === 'CUSTOM' && site.customType ? [site.customType] : []), ...savedTypes.map((t) => t.name)]));
+
+  function chooseType(v: string) {
+    setTypeChoice(v);
+    if (v === 'CUSTOM') setF((p) => ({ ...p, type: 'CUSTOM', customType: newType }));
+    else if (v.startsWith(SAVED_PREFIX)) setF((p) => ({ ...p, type: 'CUSTOM', customType: v.slice(SAVED_PREFIX.length) }));
+    else if (v) setF((p) => ({ ...p, type: v as FormState['type'], customType: null }));
+  }
 
   useEffect(() => {
     api<CustomFieldDefinition[]>('/custom-fields?target=SITE').then(setFields).catch(() => setFields([]));
@@ -77,6 +93,7 @@ export function SiteForm({ site, readOnly, onSaved }: { site?: Site; readOnly?: 
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (!typeChoice) return setError('Choose the type of site');
     const parsed = siteInputSchema.safeParse(f);
     if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Check the details');
     setBusy(true);
@@ -85,6 +102,9 @@ export function SiteForm({ site, readOnly, onSaved }: { site?: Site; readOnly?: 
       const saved = site
         ? await api<Site>(`/sites/${site.id}`, { method: 'PATCH', json: parsed.data })
         : await api<Site>('/sites', { method: 'POST', json: parsed.data });
+      // A new custom type is now saved, so select it from the "Your own types" list from here on.
+      if (saved.type === 'CUSTOM' && saved.customType) setTypeChoice(`${SAVED_PREFIX}${saved.customType}`);
+      else if (saved.type !== f.type) setTypeChoice(saved.type);
       onSaved(saved);
       setNotice('Saved.');
     } catch (err) {
@@ -113,15 +133,47 @@ export function SiteForm({ site, readOnly, onSaved }: { site?: Site; readOnly?: 
           {text('code', 'Short code (optional)', { placeholder: 'e.g. BEL-PS' })}
           <div>
             <label className="label" htmlFor="type">
-              Type
+              Type of site
             </label>
-            <select id="type" className="input" disabled={readOnly} value={f.type} onChange={(e) => set('type', e.target.value as FormState['type'])}>
-              {SITE_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {SITE_TYPE_LABELS[t]}
-                </option>
-              ))}
+            <select id="type" className="input" disabled={readOnly} value={typeChoice} onChange={(e) => chooseType(e.target.value)}>
+              <option value="" disabled>
+                Choose a type…
+              </option>
+              <optgroup label="Common types">
+                {STANDARD_SITE_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {SITE_TYPE_LABELS[t]}
+                  </option>
+                ))}
+              </optgroup>
+              {savedNames.length > 0 && (
+                <optgroup label="Your own types">
+                  {savedNames.map((n) => (
+                    <option key={n} value={`${SAVED_PREFIX}${n}`}>
+                      {n}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <option value="CUSTOM">✏️ Custom – type your own…</option>
             </select>
+            {typeChoice === 'CUSTOM' && (
+              <div className="mt-2">
+                <input
+                  id="customType"
+                  className="input"
+                  autoFocus
+                  maxLength={CUSTOM_SITE_TYPE_MAX}
+                  placeholder="e.g. Church hall, Car dealership, Sports club"
+                  value={newType}
+                  onChange={(e) => {
+                    setNewType(e.target.value);
+                    set('customType', e.target.value);
+                  }}
+                />
+                <p className="mt-1 text-xs text-neutral-500">We'll remember this type and offer it in the list next time.</p>
+              </div>
+            )}
           </div>
           <div>
             <label className="label" htmlFor="status">

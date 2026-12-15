@@ -3,14 +3,13 @@
 import {
   GROUP_COLOURS,
   ROLE_LABELS,
-  SITE_TYPE_LABELS,
+  siteTypeLabel,
   type ContractGroupDetail,
   type CustomFieldDefinition,
   type GroupRule,
   type Paginated,
   type PublicUser,
   type Site,
-  type SiteType,
 } from '@enviro/shared';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -103,7 +102,7 @@ export default function GroupPage() {
                 {g.sites.map((s) => (
                   <li key={s.id} className="flex items-center justify-between py-2">
                     <Link href={`/sites/${s.id}`} className="hover:underline">
-                      <span className="font-medium">{s.name}</span> <span className="text-sm text-neutral-500">· {s.suburb} · {SITE_TYPE_LABELS[s.type as SiteType]}</span>
+                      <span className="font-medium">{s.name}</span> <span className="text-sm text-neutral-500">· {s.suburb} · {siteTypeLabel(s)}</span>
                     </Link>
                     {canEdit && (
                       <button className="text-sm text-red-700 hover:underline" onClick={() => call(() => api(`/groups/${id}/sites/${s.id}`, { method: 'DELETE' }), `${s.name} removed from the group.`)}>
@@ -229,7 +228,7 @@ export default function GroupPage() {
         <Picker
           title="Add sites to this group"
           exclude={g.sites.map((s) => s.id)}
-          load={async () => (await api<Paginated<Site>>('/sites?pageSize=500&status=ACTIVE')).items.map((s) => ({ id: s.id, label: s.name, sub: `${s.suburb} · ${SITE_TYPE_LABELS[s.type]}` }))}
+          load={async () => (await api<Paginated<Site>>('/sites?pageSize=500&status=ACTIVE')).items.map((s) => ({ id: s.id, label: s.name, sub: `${s.suburb} · ${siteTypeLabel(s)}` }))}
           onPick={(ids) => call(() => api(`/groups/${id}/sites`, { method: 'POST', json: { ids } }), `${ids.length} site(s) added.`)}
           onClose={() => setPicking(null)}
         />

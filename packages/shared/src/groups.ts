@@ -1,3 +1,4 @@
+import type { SiteType } from './sites';
 import { z } from 'zod';
 import { EMPLOYMENT_TYPES } from './people';
 import { ACTIVE_STATUSES, type ActiveStatus } from './sites';
@@ -59,6 +60,6 @@ export interface ContractGroupSummary {
 
 export interface ContractGroupDetail extends ContractGroupSummary {
   rules: GroupRule[];
-  sites: { id: string; name: string; suburb: string; type: string; status: string }[];
+  sites: { id: string; name: string; suburb: string; type: SiteType; customType: string | null; status: string }[];
   members: GroupMember[];
 }

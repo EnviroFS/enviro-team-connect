@@ -3,7 +3,7 @@
 import {
   FORM_KIND_HELP,
   FORM_KIND_LABELS,
-  SITE_TYPE_LABELS,
+  siteTypeLabel,
   templateProblems,
   type ContractGroupDetail,
   type ContractGroupSummary,
@@ -321,7 +321,7 @@ function Sites({ form, canEdit, onChange }: { form: FormTemplate; canEdit: boole
         <Picker
           title="Add sites"
           exclude={current}
-          load={async () => (await api<Paginated<Site>>('/sites?pageSize=500&status=ACTIVE')).items.map((s) => ({ id: s.id, label: s.name, sub: `${s.suburb} · ${SITE_TYPE_LABELS[s.type]}` }))}
+          load={async () => (await api<Paginated<Site>>('/sites?pageSize=500&status=ACTIVE')).items.map((s) => ({ id: s.id, label: s.name, sub: `${s.suburb} · ${siteTypeLabel(s)}` }))}
           onPick={(ids) => setSites([...current, ...ids])}
           onClose={() => setPicking(false)}
         />
