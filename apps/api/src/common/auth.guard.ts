@@ -1,8 +1,8 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
-import { MFA_REQUIRED_ROLES, type Role } from '@enviro/shared';
-import { loadConfig } from '../config';
+import { type Role } from '@enviro/shared';
+import { loadConfig, mfaRequiredFor } from '../config';
 import { PrismaService } from '../prisma/prisma.service';
 import { ALLOW_WITHOUT_MFA, CLIENT_ALLOWED, IS_PUBLIC, ROLES_KEY, type AuthedRequest } from './decorators';
 
@@ -65,7 +65,7 @@ export class AuthGuard implements CanActivate {
     }
 
     const allowWithoutMfa = this.reflector.getAllAndOverride<boolean>(ALLOW_WITHOUT_MFA, targets);
-    if (!allowWithoutMfa && MFA_REQUIRED_ROLES.includes(role) && !session.mfaVerified) {
+    if (!allowWithoutMfa && mfaRequiredFor(role) && !session.mfaVerified) {
       throw new ForbiddenException({
         statusCode: 403,
         code: 'MFA_SETUP_REQUIRED',

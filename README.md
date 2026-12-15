@@ -71,6 +71,11 @@ This code is owned by Enviro Facility Services.
 See [docs/xero-setup.md](docs/xero-setup.md) to connect Xero, [docs/architecture.md](docs/architecture.md) for the technical design and
 [docs/brand.md](docs/brand.md) for colours.
 
+## Test version
+
+To try Clean IQ on the internet with made-up sample data before going live, see
+[docs/test-version.md](docs/test-version.md). It takes about ten minutes to set up on Render's free plan.
+
 ## Running it on a computer (for developers)
 
 You need Node.js 22, pnpm 10 and either Docker or PostgreSQL 16.

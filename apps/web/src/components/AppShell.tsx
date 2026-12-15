@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '@/lib/auth';
 import { useUnread } from '@/lib/unread';
+import { DemoReset } from './DemoPanel';
 import { Logo } from './Logo';
 import { Spinner } from './ui';
 
@@ -182,6 +183,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           );
         })}
       </div>
+      <DemoReset isOwner={user.role === 'OWNER'} />
       <div className="border-t border-brand-700 p-3">
         <Link href="/account" className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-brand-700">
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-200 text-sm font-bold text-brand-800">

@@ -5,6 +5,7 @@ import { AssistantModule } from './assistant/assistant.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { AuthGuard } from './common/auth.guard';
+import { DemoModule } from './demo/demo.module';
 import { CustomFieldsModule } from './custom-fields/custom-fields.module';
 import { FormsModule } from './forms/forms.module';
 import { GroupsModule } from './groups/groups.module';
@@ -46,6 +47,7 @@ import { XeroModule } from './xero/xero.module';
     AssistantModule,
     MailModule,
     PortalModule,
+    DemoModule,
   ],
   controllers: [HealthController],
   providers: [

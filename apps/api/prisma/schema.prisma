@@ -980,3 +980,12 @@ model EmailLog {
   @@index([portalItemId])
   @@index([createdAt])
 }
+
+/// Uploaded files kept inside the database (only when FILE_STORAGE=database, e.g. the free test version,
+/// whose server has no lasting disk). Normally files live in a folder or Amazon S3 instead.
+model StoredFile {
+  key       String   @id
+  data      Bytes
+  sizeBytes Int
+  createdAt DateTime @default(now())
+}

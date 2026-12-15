@@ -1,0 +1,42 @@
+# The Clean IQ TEST VERSION on Render (render.com): made-up sample data, sample logins, no Xero, no email.
+# Step-by-step instructions for setting it up: docs/test-version.md
+# This is NOT the setup for the real system (that will be in Australia, with backups and real security settings).
+services:
+  - type: web
+    name: clean-iq-test
+    runtime: docker
+    plan: free
+    region: singapore # Render's closest region to Canberra (it has no Australian region)
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit # every change merged into main updates the test version
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: clean-iq-test-db
+          property: connectionString
+      - key: DEMO_MODE
+        value: 'true'
+      - key: DEMO_PASSWORD
+        sync: false # Render asks you to choose this when you set it up
+      - key: FILE_STORAGE
+        value: database # the free server forgets files when it sleeps, so photos and PDFs are kept in the database
+      - key: TRAINING_VIDEO_MAX_MB
+        value: '40'
+      - key: COOKIE_SECURE
+        value: 'true'
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_MFA_SECRET
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        generateValue: true
+
+databases:
+  - name: clean-iq-test-db
+    plan: free
+    region: singapore
+    databaseName: cleaniq
+    user: cleaniq
+    ipAllowList: [] # only the Clean IQ server can reach the database

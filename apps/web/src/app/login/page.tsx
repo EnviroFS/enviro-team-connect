@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { AuthCard } from '@/components/AuthCard';
+import { DemoLogins } from '@/components/DemoPanel';
 import { Alert } from '@/components/ui';
 import { errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -115,6 +116,12 @@ export default function LoginPage() {
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
+      <DemoLogins
+        onPick={(l) => {
+          setEmail(l.email);
+          document.getElementById('password')?.focus();
+        }}
+      />
     </AuthCard>
   );
 }
